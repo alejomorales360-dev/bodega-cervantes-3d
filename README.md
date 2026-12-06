@@ -28,6 +28,18 @@ En el panel, la sección **Stock por ubicación** permite cargar el stock real d
 - **Informe PDF:** si hay un stock cargado, incluye el stock y la ocupación por ubicación.
 - **Privacidad:** el archivo se lee en el navegador. No se sube a ningún servidor; solo queda guardado en ese navegador para la próxima visita.
 
+## Versión sin conexión (un solo archivo)
+
+[`offline/bodega-cervantes-3d-offline.html`](offline/bodega-cervantes-3d-offline.html) es el mismo modelo en **un solo archivo HTML** que no se conecta a internet. Lleva three.js, el lector de Excel y el generador de PDF adentro, y usa las fuentes del sistema. Sirve para equipos con políticas de seguridad restrictivas.
+
+- **Abrir:** doble clic, en Chrome o Edge. No requiere instalar nada ni permisos.
+- **Funciones:** las mismas que en la web: cargar stock, filtrar por cliente, buscar lote, capturas y PDF.
+- **Compartir el stock sin nube:** con un stock cargado, el botón **Guardar copia con este stock** descarga una copia del HTML con el stock adentro.
+  - Esa copia se deja en una carpeta compartida de la red o en SharePoint.
+  - Quien la abra ve ese stock.
+  - Para actualizar, se carga el Excel nuevo, se guarda otra copia y se reemplaza la de la carpeta.
+- **Regenerar** después de cambiar `index.html`: `cd tools && npm install && npm run build`
+
 ## Stock en la nube
 
 El stock se puede compartir con todo el equipo a través de Supabase: los administradores publican y el resto lo ve actualizado en vivo, ingresando con su cuenta. Configuración paso a paso en [SETUP-NUBE.md](SETUP-NUBE.md). Mientras `config.js` esté vacío, la página funciona sin nube y el stock queda solo en cada navegador.

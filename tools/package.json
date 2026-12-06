@@ -1,0 +1,12 @@
+{
+  "name": "bodega-offline-build",
+  "private": true,
+  "description": "Arma bodega-cervantes-3d-offline.html: un solo archivo sin conexión a internet",
+  "scripts": { "build": "node build-offline.mjs" },
+  "devDependencies": {
+    "esbuild": "0.24.0",
+    "three": "0.160.0",
+    "xlsx": "0.18.5",
+    "jspdf": "2.5.1"
+  }
+}

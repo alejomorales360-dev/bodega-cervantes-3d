@@ -244,6 +244,7 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
         <input id="s-file" type="file" accept=".xlsx,.xls,.csv,.txt" hidden>
         <button id="s-template" type="button" class="linkbtn">Descargar plantilla</button>
         <button id="s-clear" type="button" class="linkbtn" hidden>Quitar stock</button>
+        <button id="s-save" type="button" class="linkbtn" hidden>Guardar copia con este stock</button>
       </div>
       <p class="small">El archivo necesita una columna con la ubicación (A-1 a F-12; para la bodega pequeña escribe BP). Opcionales: cantidad de paquetes, producto, tipo y largo. Si no hay columna de cantidad, cada fila cuenta como un paquete. También puedes arrastrar el archivo sobre el modelo.</p>
       <div id="stock-sum" class="card stockcard"></div>
@@ -286,6 +287,7 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
   </aside>
 </main>
 
+<script type="application/json" id="embedded-stock"></script>
 <script src="config.js"></script>
 <script type="importmap">
 {"imports":{
@@ -1620,7 +1622,7 @@ function applyStock(raw, map, opts = {}) {
   STOCK.data = { byLoc, peq, lots, unknown: [...unknown], total, totalVol, hasVol: map.vol != null, file: raw.file, at: new Date().toLocaleString('es-CL'), map };
   layoutPackages();
   renderStockUI();
-  if (!opts.fromCloud) { try { localStorage.setItem('bodega-stock', JSON.stringify({ raw, map })); } catch (e) { /* storage full or blocked */ } }
+  if (!opts.fromCloud) { try { localStorage.setItem('bodega-stock', JSON.stringify({ raw, map, savedAt: Date.now() })); } catch (e) { /* storage full or blocked */ } }
   if (!opts.fromCloud && opts.publish) publishStock(raw, map);
   if (selected?.startsWith('loc:')) selectLoc(selected.slice(4), false);
 }
@@ -1632,7 +1634,7 @@ function clearStock() {
 }
 function renderStockUI() {
   const S2 = STOCK.data, box2 = $('#stock-sum');
-  $('#s-clear').hidden = !S2; $('#s-heat-row').hidden = !S2; $('#s-tools').hidden = !S2;
+  $('#s-clear').hidden = !S2; $('#s-save').hidden = !(S2 && window.__BODEGA_SRC); $('#s-heat-row').hidden = !S2; $('#s-tools').hidden = !S2;
   if (S2) {
     const clis = [...new Set([...Object.values(S2.byLoc), S2.peq].filter(Boolean).flatMap(e => e.lines.map(l => l.cli)).filter(Boolean))].sort();
     $('#s-cli').innerHTML = '<option value="">Todos los clientes</option>' + clis.map(c => `<option ${c === FILTER.cli ? 'selected' : ''}>${esc(c)}</option>`).join('');
@@ -1856,7 +1858,21 @@ async function initCloud() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && CLOUD.user) pullLatest(true); });
 }
 
-if (!CLOUD.on) { try { const sv = JSON.parse(localStorage.getItem('bodega-stock') || 'null'); if (sv?.raw) { stockRaw = sv.raw; showMapping(sv.raw, sv.map); applyStock(sv.raw, sv.map); } } catch (e) {} }
+const EMB = (() => { try { const t = document.getElementById('embedded-stock')?.textContent.trim(); return t ? JSON.parse(t) : null; } catch (e) { return null; } })();
+if (!CLOUD.on) {
+  let sv = null; try { sv = JSON.parse(localStorage.getItem('bodega-stock') || 'null'); } catch (e) {}
+  if (EMB?.raw && !(sv?.raw && (sv.savedAt || 0) > (EMB.savedAt || 0))) { stockRaw = EMB.raw; showMapping(EMB.raw, EMB.map); applyStock(EMB.raw, EMB.map, { fromCloud: true }); STOCK.data.at = new Date(EMB.savedAt).toLocaleString('es-CL') + ' (copia guardada)'; renderStockUI(); }
+  else if (sv?.raw) { stockRaw = sv.raw; showMapping(sv.raw, sv.map); applyStock(sv.raw, sv.map); }
+}
+// offline build: save a copy of this same HTML file with the current stock inside, to share on a network folder
+$('#s-save').addEventListener('click', () => {
+  if (!window.__BODEGA_SRC || !STOCK.data || !stockRaw) return;
+  const p = compactRaw(stockRaw, STOCK.data.map);
+  const json = JSON.stringify({ ...p, savedAt: Date.now() }).replace(/</g, '\\u003c');
+  const html = window.__BODEGA_SRC.replace(/(<script type="application\/json" id="embedded-stock">)[\s\S]*?(<\/script>)/, (m, a, b) => a + json + b);
+  download(new Blob([html], { type: 'text/html;charset=utf-8' }), `Bodega-Cervantes-3D_stock_${stamp()}.html`);
+  toast('Copia guardada. Déjala en la carpeta compartida para que el equipo vea este stock.', 5000);
+});
 renderStockUI();
 initCloud();
 
