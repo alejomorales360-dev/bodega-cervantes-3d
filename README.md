@@ -9,6 +9,24 @@ Es una sola página web (`index.html`), sin instalación ni compilación. Usa [t
 - **En línea:** https://alejomorales360-dev.github.io/bodega-cervantes-3d/ (se publica solo con cada cambio en `main`).
 - **En tu computador:** abre `index.html` en el navegador. Necesita internet para cargar three.js y las fuentes.
 
+## Flujo de camiones
+
+Simulación animada en el recuadro "Flujo de camiones", arriba a la derecha del modelo. Sigue estos pasos:
+
+1. Los camiones llegan por Cervantes y hacen cola en la calle.
+2. Pasan el control del gate, donde se levanta la barrera.
+3. Van al portón libre y retroceden hasta el andén.
+4. Se cargan o descargan con una grúa horquilla.
+5. Salen por el portón Juan Macaya.
+
+Solo un camión maniobra en el patio a la vez.
+
+- **Indicadores:** hora simulada, camiones en cola, andenes ocupados, atendidos y minutos promedio en planta.
+- **Ajustes:** velocidad (x10 a x120), camiones por hora y tiempo de carga.
+- **Tipos de camión:** con cortinas, porta-contenedor y rampla plana con madera.
+- **Pausar y Ver:** "Pausar" detiene la simulación; "Ver" lleva la cámara al camión en movimiento.
+- **Datos:** los tiempos son supuestos e ilustrativos.
+
 ## Stock por ubicación
 
 En el panel, la sección **Stock por ubicación** permite cargar el stock real desde un Excel (`.xlsx`, `.xls`) o un CSV. También se puede arrastrar el archivo sobre el modelo. Los paquetes se dibujan en cada ubicación según la cantidad real.

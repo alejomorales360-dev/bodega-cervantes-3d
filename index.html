@@ -171,6 +171,27 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
 .dot.ok{background:#2e9d57;box-shadow:0 0 0 3px color-mix(in srgb,#2e9d57 25%,transparent)}
 .loginf{display:grid;gap:6px}
 .loginf input{padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);min-width:0}
+.flow{position:absolute;right:max(12px,env(safe-area-inset-right,0px));top:10px;width:262px;background:var(--label-bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;z-index:4;backdrop-filter:blur(6px)}
+.flowhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fbtns{display:flex;gap:4px}
+.flowhead button{border:1px solid var(--line);background:var(--bg);border-radius:5px;padding:3px 8px;font-size:12px;font-weight:600;cursor:pointer}
+#fl-play[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.fstats{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px;text-align:center}
+.fstat b{display:block;font:600 14px var(--f-mono);font-variant-numeric:tabular-nums}
+.fstat small{font-size:9.5px;color:var(--muted);line-height:1.1;display:block}
+.fdocks{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:6px}
+.dk{position:relative;overflow:hidden;text-align:center;font:600 11px var(--f-mono);padding:3px 0;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+.dk.busy{border-color:#2e9d57;color:var(--fg)}
+.dk.mov{border-color:#e5a900;color:var(--fg)}
+.dk i{position:absolute;left:0;bottom:0;height:3px;background:#2e9d57}
+.flow details{margin-top:6px}.flow summary{cursor:pointer;font-weight:600;color:var(--muted)}
+.frow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:5px}
+.frow select{padding:3px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg)}
+.fnote{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:1.35}
+.lbl.truckl{font:600 10.5px var(--f-mono);padding:2px 6px;background:#1b2129;color:#fff;border-color:#1b2129}
+.lbl.truckl[data-st="loading"]{background:#2e7d4f;border-color:#2e7d4f}
+.lbl.truckl[data-st="reversing"],.lbl.truckl[data-st="toDock"]{background:#b07800;border-color:#b07800}
+@media (max-width:600px){.flow{width:auto;left:max(12px,env(safe-area-inset-left,0px));top:auto;bottom:62px}.flow details{display:none}}
 </style>
 </head>
 <body>
@@ -195,6 +216,17 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
 
 <main class="app">
   <div class="view" id="view">
+    <div class="flow" id="flow">
+      <div class="flowhead"><b>Flujo de camiones</b><span class="fbtns"><button id="fl-follow" type="button" title="Llevar la cámara al camión en movimiento">Ver</button><button id="fl-play" type="button" aria-pressed="false">Pausar</button></span></div>
+      <div class="fstats" id="fl-stats"></div>
+      <div class="fdocks" id="fl-docks"></div>
+      <details><summary>Ajustes de la simulación</summary>
+        <label class="frow">Velocidad<select id="fl-k"><option value="10">x10</option><option value="30" selected>x30</option><option value="60">x60</option><option value="120">x120</option></select></label>
+        <label class="frow">Llegadas<select id="fl-rate"><option value="3">3 camiones/h</option><option value="6" selected>6 camiones/h</option><option value="9">9 camiones/h</option><option value="12">12 camiones/h</option></select></label>
+        <label class="frow">Carga o descarga<select id="fl-load"><option value="20-35">20 a 35 min</option><option value="30-50" selected>30 a 50 min</option><option value="45-75">45 a 75 min</option></select></label>
+        <p class="fnote">Simulación ilustrativa con tiempos supuestos: entra por Cervantes, control en el gate, retrocede al portón libre y sale por Juan Macaya.</p>
+      </details>
+    </div>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
     <div class="hint" id="hint">Arrastra para girar · rueda o pellizco para zoom · toca una zona o ubicación</div>
     <div class="chips">
@@ -407,8 +439,8 @@ controls.minDistance = 5;
 controls.maxDistance = 700;
 
 const CX = W / 2, CZ = 70;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x857c6c, 1.05));
-const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+scene.add(new THREE.HemisphereLight(0xdfeaf7, 0x7d735f, 1.0));
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.0);
 sun.position.copy(L2W(CX - 90, 150, CZ - 75)); // sun from the north (southern hemisphere)
 sun.target.position.copy(L2W(CX, 0, CZ));
 sun.castShadow = true;
@@ -420,16 +452,33 @@ scene.add(sun, sun.target);
 
 function applyTheme() {
   const c = getComputedStyle(document.documentElement).getPropertyValue('--scene').trim() || '#dde3e9';
-  scene.background = new THREE.Color(c);
-  scene.fog = new THREE.Fog(c, 380, 1100);
+  const dark = new THREE.Color(c).getHSL({}).l < 0.4;
+  if (dark) { scene.background = new THREE.Color(c); scene.fog = new THREE.Fog(c, 380, 1100); return; }
+  // light theme: sky gradient and hazy horizon
+  const cv = document.createElement('canvas'); cv.width = 2; cv.height = 256;
+  const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#7fb0de'); gr.addColorStop(0.55, '#b9d3ea'); gr.addColorStop(0.8, '#e3ebf1'); gr.addColorStop(1, '#e8ecee');
+  g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+  scene.background = t; scene.fog = new THREE.Fog('#dfe7ee', 420, 1300);
 }
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /* ---------- Helpers ---------- */
+const noiseTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d'), im = g.createImageData(512, 512);
+  for (let i = 0; i < im.data.length; i += 4) { const v = 222 + (Math.random() - 0.5) * 46; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  for (let k = 0; k < 90; k++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${0.03 + Math.random() * 0.05})`; g.beginPath(); g.ellipse(Math.random() * 512, Math.random() * 512, 10 + Math.random() * 60, 6 + Math.random() * 30, Math.random() * 3, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+})();
+const NOISY = new Set(['#3b3e43', '#5d6168', '#7b7d7f', '#3f444b', '#a7a49c', '#c9c6be', '#928c80', '#b9b5ac']);
 const matCache = new Map();
 const mat = (color, extra = {}) => {
+  if (NOISY.has(color) && !extra.map) extra = { ...extra, map: noiseTex };
   const key = color + JSON.stringify(extra);
   if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.05, ...extra }));
   return matCache.get(key);
@@ -507,6 +556,47 @@ const world = new THREE.Group(); root.add(world);
   box(world, 60, 9, 60, nb, -50, 4.5, 40); box(world, 50, 6, 55, nb, -45, 3, 115);
   box(world, 40, 7, 45, nb, CX, 3.5, -50); box(world, 45, 6, 50, nb, W + 40, 3, 40);
   box(world, 40, 8, 70, nb, W + 38, 4, 120);
+  // hills with houses and trees behind Pedro Montt (as seen in the photos)
+  const hillH = (x, z) => { const t = Math.min(1, Math.max(0, (-140 - z) / 300)); const e = t * t * (3 - 2 * t);
+    return 80 * Math.min(1, e * 1.6) * (0.72 + 0.2 * Math.sin(x * 0.012 + 0.6) + 0.1 * Math.sin(x * 0.037 + 2)) + 4 * Math.sin(x * 0.09) * Math.cos(z * 0.07) * t; };
+  const hg = new THREE.PlaneGeometry(1100, 320, 110, 32); hg.rotateX(-Math.PI / 2);
+  const hp = hg.attributes.position, cols = [];
+  for (let i = 0; i < hp.count; i++) {
+    const x = hp.getX(i) + CX, z = hp.getZ(i) - 300, h = hillH(x, z); hp.setY(i, h);
+    const c = new THREE.Color('#5f8a43').offsetHSL((Math.sin(i * 12.9) * 0.5) * 0.04, 0, (Math.cos(i * 7.3)) * 0.05 - h / 900); cols.push(c.r, c.g, c.b);
+  }
+  hg.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); hg.computeVertexNormals();
+  const hill = new THREE.Mesh(hg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
+  hill.position.set(CX, -0.05, -300); hill.receiveShadow = false; world.add(hill);
+  const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(23);
+  const houseC = ['#f2efe6', '#d9e4ea', '#e8c9a1', '#c8574b', '#5f8fb5', '#e3d36b', '#9cc3a0', '#f1f1ee', '#7d9fc9'].map(c => new THREE.Color(c));
+  const NH = 220, houses = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.8 }), NH);
+  const roofs = new THREE.InstancedMesh(new THREE.ConeGeometry(0.75, 0.5, 4), new THREE.MeshStandardMaterial({ color: '#8d8f93', roughness: 0.7, flatShading: true }), NH);
+  const M4 = new THREE.Matrix4(), Q4 = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < NH; i++) {
+    const x = CX - 480 + rnd() * 960, z = -165 - rnd() * 220, w = 5 + rnd() * 5, d = 5 + rnd() * 4, h = 3 + rnd() * 4, y = hillH(x, z);
+    Q4.setFromAxisAngle(Y, rnd() * 0.6 - 0.3);
+    houses.setMatrixAt(i, M4.compose(new THREE.Vector3(x, y + h / 2 - 0.5, z), Q4, new THREE.Vector3(w, h, d))); houses.setColorAt(i, houseC[Math.floor(rnd() * houseC.length)]);
+    roofs.setMatrixAt(i, M4.compose(new THREE.Vector3(x, y + h + 0.25 * w * 0.5 - 0.5, z), new THREE.Quaternion().setFromAxisAngle(Y, Math.PI / 4).premultiply(Q4), new THREE.Vector3(w * 0.95, w * 0.5, d * 0.95)));
+  }
+  world.add(houses, roofs);
+  const NT = 520, trees = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), NT);
+  const treeC = ['#3f6b2f', '#4e7d36', '#2f5a2c', '#5b8a3c'].map(c => new THREE.Color(c));
+  for (let i = 0; i < NT; i++) { const x = CX - 520 + rnd() * 1040, z = -150 - rnd() * 290, r = 3 + rnd() * 5; trees.setMatrixAt(i, M4.compose(new THREE.Vector3(x, hillH(x, z) + r * 0.7, z), Q4.identity(), new THREE.Vector3(r, r * 1.2, r))); trees.setColorAt(i, treeC[i % 4]); }
+  world.add(trees);
+  // utility poles and wires along Pedro Montt and Juan Macaya
+  const poleM = mat('#b9b4a8'), wireM = new THREE.LineBasicMaterial({ color: '#2b2e33' }), tops = [];
+  [[-12, -1.6], [18, -1.6], [48, -1.6], [78, -1.6], [101, -1.6], [101, 30], [101, 60], [101, 90], [101, 120]].forEach(([x, z]) => {
+    box(world, 0.32, 11, 0.32, null, x, 5.5, z, { material: poleM });
+    const alongX = z < 0; box(world, alongX ? 0.15 : 2.2, 0.15, alongX ? 2.2 : 0.15, null, x, 10.4, z, { material: poleM, cast: false });
+    tops.push([x, z, alongX]);
+  });
+  for (let i = 0; i < tops.length - 1; i++) [-0.9, 0, 0.9].forEach(o => {
+    const [x1, z1, a1] = tops[i], [x2, z2, a2] = tops[i + 1];
+    const p1 = new THREE.Vector3(x1 + (a1 ? 0 : o), 10.5, z1 + (a1 ? o : 0)), p2 = new THREE.Vector3(x2 + (a2 ? 0 : o), 10.5, z2 + (a2 ? o : 0));
+    const pts = []; for (let k = 0; k <= 12; k++) { const t = k / 12, p = p1.clone().lerp(p2, t); p.y -= Math.sin(Math.PI * t) * 0.9; pts.push(p); }
+    world.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireM));
+  });
 }
 
 /* ---------- Site ---------- */
@@ -515,7 +605,7 @@ const dims = new THREE.Group(); root.add(dims);
 const locsG = new THREE.Group(); root.add(locsG);
 const trucksG = new THREE.Group(); root.add(trucksG);
 const hl = new THREE.Group(); root.add(hl);
-let roofG, wallMat;
+let roofG, wallMat, gateArm, flowG = null;
 const wallMats = [];
 {
   const B = R.bodega, A = R.alero, P = R.peq, E = R.est, T = R.trasero, O = R.oficina;
@@ -719,10 +809,11 @@ const wallMats = [];
   rbox(site, { x0: 10.5, x1: 13.5, z0: 25.5, z1: 28.5 }, 2.8, '#f2b705', 0, { zone: 'gate' });
   box(site, 3.4, 0.25, 3.4, '#5b5f66', 12, 2.9, 27, { zone: 'gate' });
   box(site, 3.02, 0.9, 3.02, '#2c3a4b', 12, 1.8, 27, { cast: false, zone: 'gate' });
-  box(site, 0.35, 1.1, 0.35, '#e8e3d6', 3, 0.55, 30.5, { zone: 'gate' });
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(7, 0.12, 0.12), mat('#d6362b'));
-  arm.position.set(6.6, 1.05, 30.5); site.add(arm);
-  floor(site, { x0: 0.4, x1: 30, z0: 29.6, z1: 30 }, null, 0.06, null, mat('#f2f0e8'));
+  box(site, 0.45, 1.15, 0.45, '#e8e3d6', 15.8, 0.57, 34.4, { zone: 'gate' });
+  gateArm = new THREE.Group(); gateArm.position.set(15.8, 1.05, 34.4); site.add(gateArm);
+  for (let k = 0; k < 8; k++) box(gateArm, 0.12, 0.12, 0.95, k % 2 ? '#f4f4f0' : '#d6362b', 0, 0, 0.5 + k * 0.95);
+  floor(site, { x0: 14.7, x1: 15.1, z0: 34.6, z1: 42.4 }, null, 0.06, null, mat('#f2f0e8'));
+  label(site, 'Gate', 'lbl tag', 15.8, 2.6, 34.4);
 
   // --- Garita de guardias (behind the gate)
   const G = R.garita, gcx = (G.x0 + G.x1) / 2, gcz = (G.z0 + G.z1) / 2;
@@ -1048,13 +1139,21 @@ const locCapacity = (code, len = 4.8) => { const L = locInfo[code]; return L.n *
   layoutPackages();
 }
 
-/* ---------- Vehicles and equipment (as drawn in the plan) ---------- */
+/* ---------- Vehicles and equipment ---------- */
 const tireM = mat('#1d1f22', { roughness: 0.95 }), hubM = mat('#b8bcc2', { metalness: 0.6, roughness: 0.4 });
-const glassM = mat('#1f2a36', { metalness: 0.4, roughness: 0.15 }), darkM = mat('#2b2e33'), chromeM = mat('#c9ccd0', { metalness: 0.8, roughness: 0.25 });
-const tireGeo = new THREE.CylinderGeometry(1, 1, 1, 18);
+const glassM = mat('#1b2631', { metalness: 0.5, roughness: 0.08 }), darkM = mat('#2b2e33'), chromeM = mat('#c9ccd0', { metalness: 0.85, roughness: 0.22 });
+const greyM = mat('#9aa0a6', { metalness: 0.4, roughness: 0.5 });
+const headM = mat('#fff7d6', { emissive: '#fff2c0', emissiveIntensity: 0.5 }), tailM = mat('#c1121f', { emissive: '#7a0a10', emissiveIntensity: 0.5 }), amberM = mat('#f2a20c', { emissive: '#a86500', emissiveIntensity: 0.4 });
+const tireGeo = new THREE.CylinderGeometry(1, 1, 1, 20);
+// wheel on a pivot so it can spin; registered in g.userData.wheels
 function wheel(g, x, y, z, r = 0.52, w = 0.32) {
-  const t = new THREE.Mesh(tireGeo, tireM); t.scale.set(r, w, r); t.rotation.z = Math.PI / 2; t.position.set(x, y ?? r, z); t.castShadow = true; g.add(t);
-  const h = new THREE.Mesh(tireGeo, hubM); h.scale.set(r * 0.55, w + 0.02, r * 0.55); h.rotation.z = Math.PI / 2; h.position.copy(t.position); g.add(h);
+  const p = new THREE.Group(); p.position.set(x, y ?? r, z); g.add(p);
+  const t = new THREE.Mesh(tireGeo, tireM); t.scale.set(r, w, r); t.rotation.z = Math.PI / 2; t.castShadow = true; p.add(t);
+  const h = new THREE.Mesh(tireGeo, hubM); h.scale.set(r * 0.6, w + 0.02, r * 0.6); h.rotation.z = Math.PI / 2; p.add(h);
+  const c = new THREE.Mesh(tireGeo, darkM); c.scale.set(r * 0.2, w + 0.05, r * 0.2); c.rotation.z = Math.PI / 2; p.add(c);
+  [-1, 1].forEach(sd => { const lug = new THREE.Mesh(new THREE.BoxGeometry(0.03, r * 0.5, 0.08), darkM); lug.position.set(sd * (w / 2 + 0.02), r * 0.25, 0); p.add(lug); });
+  (g.userData.wheels ||= []).push([p, r]);
+  return p;
 }
 // 40' container (12.19 × 2.44 × 2.59) with corrugated sides, door end, corner castings
 const contTex = (() => {
@@ -1085,42 +1184,100 @@ function container(parent, color, x, y, z, rotY = 0) {
   g.position.set(x, y, z); g.rotation.y = rotY; parent.add(g);
   return g;
 }
-// tractor + semitrailer. Local frame: trailer rear at z = 0, rig extends toward -z (cab at the front)
-function rig(parent, { cab = '#f2f2f0', load = 'none', x, z, rotY = 0, contColor = '#a9adb1' }) {
-  const g = new THREE.Group(), cabM = mat(cab, { roughness: 0.45, metalness: 0.2 });
-  // tractor
-  box(g, 1.0, 0.3, 6.2, null, 0, 0.95, -15.2, { material: darkM });
-  box(g, 2.5, 2.6, 2.4, null, 0, 2.45, -16.85, { material: cabM });
-  box(g, 2.3, 0.7, 1.7, null, 0, 4.05, -16.6, { material: cabM });              // roof fairing
-  box(g, 2.2, 0.95, 0.05, null, 0, 3.15, -18.07, { material: glassM, cast: false });
+// --- tractor unit. Local origin = fifth wheel (kingpin) on the ground; front toward -z
+const shapeOf = pts => { const s = new THREE.Shape(); pts.forEach(([u, v], i) => (i ? s.lineTo(u, v) : s.moveTo(u, v))); s.closePath(); return s; };
+const cabGeo = new THREE.ExtrudeGeometry(shapeOf([[0, 0.85], [0, 2.05], [0.16, 2.22], [0.42, 3.45], [0.72, 3.64], [2.45, 3.64], [2.45, 0.85]]), { depth: 2.32, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 2 });
+const fairGeo = new THREE.ExtrudeGeometry(shapeOf([[0.78, 3.6], [1.25, 4.16], [2.45, 4.22], [2.45, 3.6]]), { depth: 2.2, bevelEnabled: false });
+function tractor(color) {
+  const g = new THREE.Group(), cm = mat(color, { roughness: 0.32, metalness: 0.35 }), F = -5.3;
+  const cab = new THREE.Mesh(cabGeo, cm); cab.rotation.y = -Math.PI / 2; cab.position.set(1.16, 0, F); cab.castShadow = cab.receiveShadow = true; g.add(cab);
+  const fr = new THREE.Mesh(fairGeo, cm); fr.rotation.y = -Math.PI / 2; fr.position.set(1.1, 0, F); fr.castShadow = true; g.add(fr);
+  const ws = box(g, 2.18, 1.27, 0.04, null, 0, 2.83, F + 0.2, { material: glassM, cast: false }); ws.rotation.x = 0.2;
+  box(g, 2.3, 0.08, 0.4, null, 0, 3.62, F + 0.32, { material: darkM, cast: false });                          // sun visor
   [-1, 1].forEach(s => {
-    box(g, 0.05, 0.75, 1.0, null, s * 1.26, 3.15, -17.3, { material: glassM, cast: false });
-    box(g, 0.08, 0.5, 0.25, null, s * 1.45, 3.0, -17.9, { material: darkM, cast: false });   // mirrors
-    box(g, 0.25, 0.12, 0.15, null, s * 0.95, 1.2, -18.12, { material: mat('#fff7d6', { emissive: '#fff2c0', emissiveIntensity: 0.3 }), cast: false });
-    const tank = new THREE.Mesh(tireGeo, chromeM); tank.scale.set(0.32, 1.2, 0.32); tank.rotation.x = Math.PI / 2; tank.position.set(s * 1.05, 0.85, -15.0); g.add(tank);
+    box(g, 0.04, 0.9, 1.05, null, s * 1.25, 2.85, F + 1.05, { material: glassM, cast: false });             // side window
+    box(g, 0.03, 2.35, 0.04, null, s * 1.25, 2.05, F + 1.75, { material: darkM, cast: false });             // door seam
+    box(g, 0.04, 0.06, 0.5, null, s * 1.27, 2.05, F + 1.2, { material: chromeM, cast: false });             // handle
+    box(g, 0.05, 0.05, 0.5, null, s * 1.42, 3.15, F + 0.55, { material: darkM, cast: false });              // mirror arm
+    box(g, 0.08, 0.6, 0.24, null, s * 1.62, 2.95, F + 0.42, { material: darkM });                           // mirror
+    box(g, 0.42, 0.2, 0.06, null, s * 0.86, 1.02, F - 0.25, { material: headM, cast: false });              // headlight
+    box(g, 0.16, 0.1, 0.06, null, s * 1.18, 1.02, F - 0.24, { material: amberM, cast: false });            // indicator
+    box(g, 0.42, 0.07, 0.55, null, s * 1.12, 0.55, F + 1.55, { material: greyM });                         // steps
+    box(g, 0.42, 0.07, 0.55, null, s * 1.12, 0.95, F + 1.55, { material: greyM, cast: false });
+    const tank = new THREE.Mesh(tireGeo, chromeM); tank.scale.set(0.33, 1.35, 0.33); tank.rotation.x = Math.PI / 2; tank.position.set(s * 1.0, 0.82, -2.25); tank.castShadow = true; g.add(tank);
+    box(g, 0.5, 0.45, 0.7, null, s * 0.95, 0.9, -1.25, { material: darkM });                                // battery / air box
+    const ex = new THREE.Mesh(tireGeo, chromeM); ex.scale.set(0.09, 2.9, 0.09); ex.position.set(s * 0.95, 2.85, -2.72); g.add(ex);
+    box(g, 0.62, 0.06, 2.5, null, s * 1.0, 1.18, 0.05, { material: darkM, cast: false });                   // rear fenders
+    box(g, 0.5, 0.6, 0.03, null, s * 1.0, 0.55, 1.42, { material: tireM, cast: false });                    // mudflaps
+    for (let k = 0; k < 2; k++) box(g, 0.08, 0.08, 0.05, null, s * (0.25 + k * 0.35), 4.2, F + 1.24, { material: amberM, cast: false }); // roof marker lights
   });
-  box(g, 1.7, 0.8, 0.05, null, 0, 1.85, -18.08, { material: chromeM, cast: false }); // grille
-  box(g, 2.5, 0.35, 0.3, null, 0, 0.85, -18.1, { material: darkM });                 // bumper
-  const ex = new THREE.Mesh(tireGeo, chromeM); ex.scale.set(0.09, 2.2, 0.09); ex.position.set(1.0, 3.6, -15.5); g.add(ex);
-  [-1, 1].forEach(s => { wheel(g, s * 1.08, null, -16.9); wheel(g, s * 0.98, null, -13.75, 0.52, 0.5); wheel(g, s * 0.98, null, -12.45, 0.52, 0.5); });
-  // trailer
-  const deckY = 1.35;
-  box(g, 2.5, 0.28, 13.6, null, 0, deckY, -6.8, { material: darkM });
-  [-1, 1].forEach(s => { [-3.3, -2.0, -0.7].forEach(zz => wheel(g, s * 0.98, null, zz, 0.48, 0.5)); box(g, 0.12, 1.0, 0.12, null, s * 0.9, 0.6, -10.8, { material: darkM }); });
-  box(g, 2.5, 0.25, 0.12, null, 0, 0.85, -0.05, { material: mat('#c23b2e') });     // rear bumper
-  if (load === 'timber') {
-    box(g, 2.5, 0.06, 13.6, null, 0, deckY + 0.17, -6.8, { material: mat('#8a6440') });
-    [-11.3, -6.8, -2.3].forEach(zc => [0, 1].forEach(t => {
-      const y = deckY + 0.28 + t * 1.2 + 0.55;
-      box(g, 2.3, 1.1, 4.1, null, 0, y, zc, { material: mat(t ? '#e6c896' : '#dcb983') });
-      box(g, 2.32, 0.06, 4.12, null, 0, y - 0.58, zc, { material: mat('#7a5a36'), cast: false });
-      [-1.2, 1.2].forEach(dz => box(g, 2.36, 1.12, 0.06, null, 0, y, zc + dz, { material: darkM, cast: false })); // straps
-    }));
-  } else if (load === 'container') {
-    container(g, contColor, 0, deckY + 0.14, -6.8);
-  } else {
-    box(g, 2.5, 0.08, 13.6, null, 0, deckY + 0.18, -6.8, { material: mat('#6d7278') });
+  box(g, 1.55, 0.95, 0.05, null, 0, 1.55, F - 0.08, { material: chromeM, cast: false });                    // grille
+  for (let k = 0; k < 5; k++) box(g, 1.45, 0.04, 0.06, null, 0, 1.18 + k * 0.18, F - 0.1, { material: darkM, cast: false });
+  box(g, 2.5, 0.38, 0.35, null, 0, 0.75, F - 0.05, { material: greyM });                                     // bumper
+  box(g, 0.52, 0.12, 0.02, null, 0, 0.72, F - 0.235, { material: mat('#f4f4f0'), cast: false });           // plate
+  box(g, 1.0, 0.32, 6.6, null, 0, 0.98, -2.0, { material: darkM });                                          // chassis rails
+  box(g, 1.9, 0.12, 1.4, null, 0, 1.25, 0, { material: darkM });                                             // fifth wheel
+  [-1, 1].forEach(s => { wheel(g, s * 1.08, null, -4.2); wheel(g, s * 0.98, null, -0.6, 0.52, 0.5); wheel(g, s * 0.98, null, 0.7, 0.52, 0.5); });
+  return g;
+}
+// --- semitrailer (13.6 m). Local origin = kingpin; body from z −1 to +12.6 (rear)
+const curtainMats = new Map();
+function curtainMat(color) {
+  if (!curtainMats.has(color)) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 128);
+    for (let x = 0; x < 512; x += 6) { g.fillStyle = `rgba(0,0,0,${0.03 + 0.04 * Math.abs(Math.sin(x * 0.7))})`; g.fillRect(x, 6, 3, 116); }
+    g.fillStyle = 'rgba(0,0,0,.28)'; for (let x = 18; x < 512; x += 42) g.fillRect(x, 0, 4, 128);        // straps
+    g.fillStyle = 'rgba(255,255,255,.6)'; for (let x = 18; x < 512; x += 42) g.fillRect(x, 104, 4, 8);   // buckles
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, 512, 5); g.fillRect(0, 123, 512, 5);
+    const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(3, 1); t.anisotropy = 4;
+    curtainMats.set(color, new THREE.MeshStandardMaterial({ color, map: t, roughness: 0.7 }));
   }
+  return curtainMats.get(color);
+}
+function trailer(type, color = '#b3262b', contColor = '#a9adb1') {
+  const g = new THREE.Group(), L0 = -1.0, L1 = 12.6, mid = (L0 + L1) / 2, len = L1 - L0;
+  box(g, 0.9, 0.35, len, null, 0, 1.12, mid, { material: darkM });                                         // main beams
+  [8.9, 10.2, 11.5].forEach(z => [-1, 1].forEach(s => wheel(g, s * 0.98, null, z, 0.48, 0.5)));
+  [-1, 1].forEach(s => {
+    box(g, 0.12, 0.95, 0.12, null, s * 0.85, 0.6, 1.6, { material: greyM });                                 // landing gear
+    box(g, 0.3, 0.06, 0.3, null, s * 0.85, 0.06, 1.6, { material: darkM, cast: false });
+    [0.62, 0.9].forEach(y => box(g, 0.04, 0.1, 6.2, null, s * 1.2, y, 4.9, { material: greyM, cast: false })); // side guard
+    box(g, 0.5, 0.6, 0.03, null, s * 1.0, 0.55, 12.15, { material: tireM, cast: false });                   // mudflaps
+    box(g, 0.3, 0.14, 0.04, null, s * 1.02, 1.08, L1 + 0.04, { material: tailM, cast: false });              // tail lights
+  });
+  for (let k = 0; k < 5; k++) box(g, 0.16, 0.12, 0.05, null, -1.0 + k * 0.5, 0.72, L1 - 0.2, { material: k % 2 ? mat('#f4f4f0') : mat('#c23b2e'), cast: false }); // underride bar
+  box(g, 2.4, 0.1, 0.12, null, 0, 0.72, L1 - 0.25, { material: greyM });
+  if (type === 'curtain') {
+    const cm = curtainMat(color), rim = mat('#d8dadc', { metalness: 0.5, roughness: 0.4 }), H = 2.75, y0 = 1.35;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.5, H, len), [cm, cm, rim, rim, rim, mat('#c9ccd0', { metalness: 0.4 })]);
+    body.position.set(0, y0 + H / 2, mid); body.castShadow = body.receiveShadow = true; g.add(body);
+    [-1, 1].forEach(s => { box(g, 0.06, 0.16, len, null, s * 1.26, y0 + 0.06, mid, { material: rim, cast: false }); box(g, 0.06, 0.12, len, null, s * 1.26, y0 + H - 0.05, mid, { material: rim, cast: false }); });
+    [-0.9, -0.3, 0.3, 0.9].forEach(x => box(g, 0.05, H - 0.3, 0.05, null, x, y0 + H / 2, L1 + 0.03, { material: chromeM, cast: false }));
+  } else if (type === 'container') {
+    for (let z = 0; z < 12.5; z += 1.6) box(g, 2.4, 0.12, 0.14, null, 0, 1.28, z, { material: darkM, cast: false }); // crossmembers
+    container(g, contColor, 0, 1.36, 5.85);
+  } else {
+    box(g, 2.5, 0.18, len, null, 0, 1.4, mid, { material: mat('#6d7278') });                                 // deck
+    box(g, 2.5, 1.6, 0.1, null, 0, 2.3, L0 + 0.05, { material: greyM });                                     // headboard
+    if (type === 'flat') {
+      const packs = new THREE.Group(); g.add(packs); g.userData.packs = packs;
+      [1.5, 6.0, 10.5].forEach(zc => [0, 1].forEach(t => {
+        const y = 1.55 + t * 1.2 + 0.55;
+        box(packs, 2.3, 1.1, 4.1, null, 0, y, zc, { material: mat(t ? '#e6c896' : '#dcb983') });
+        box(packs, 2.32, 0.08, 4.12, null, 0, y - 0.58, zc, { material: mat('#7a5a36'), cast: false });
+        [-1.2, 1.2].forEach(dz => box(packs, 2.36, 1.12, 0.06, null, 0, y, zc + dz, { material: mat('#1f8a4c'), cast: false }));
+      }));
+    }
+  }
+  return g;
+}
+// static rig: same frame as before (trailer rear at z = 0, rig extends toward −z)
+function rig(parent, { cab = '#f2f2f0', load = 'none', x, z, rotY = 0, contColor = '#a9adb1', curtain = '#b3262b' }) {
+  const g = new THREE.Group();
+  const tr = trailer(load === 'timber' ? 'flat' : load === 'container' ? 'container' : load === 'curtain' ? 'curtain' : 'flatEmpty', curtain, contColor);
+  tr.position.z = -12.6; g.add(tr);
+  const tc = tractor(cab); tc.position.z = -12.6; g.add(tc);
   g.position.set(x, 0, z); g.rotation.y = rotY; parent.add(g);
   return g;
 }
@@ -1153,9 +1310,10 @@ function forklift(parent, x, z, rotY = 0, color = '#e8771e', liftLoad = false) {
   [-0.35, 0.35].forEach(px => box(g, 0.1, 2.6, 0.12, null, px, 1.4, -1.15, { material: darkM })); // mast
   box(g, 0.9, 0.5, 0.06, null, 0, liftLoad ? 1.3 : 0.45, -1.22, { material: darkM });
   [-0.3, 0.3].forEach(px => box(g, 0.12, 0.05, 1.1, null, px, liftLoad ? 1.08 : 0.12, -1.8, { material: chromeM }));
-  if (liftLoad) { box(g, 2.4, 0.12, 1.15, '#9c7448', 0, 1.17, -1.8); box(g, 2.4, 0.7, 1.15, '#eef0ee', 0, 1.58, -1.8); [-0.6, 0, 0.6].forEach(px => box(g, 0.05, 0.72, 1.17, '#1f8a4c', px, 1.58, -1.8, { cast: false })); }
+  if (liftLoad) { const ld = new THREE.Group(); g.add(ld); g.userData.load = ld; box(ld, 2.4, 0.12, 1.15, '#9c7448', 0, 1.17, -1.8); box(ld, 2.4, 0.7, 1.15, '#eef0ee', 0, 1.58, -1.8); [-0.6, 0, 0.6].forEach(px => box(ld, 0.05, 0.72, 1.17, '#1f8a4c', px, 1.58, -1.8, { cast: false })); }
   [-0.5, 0.5].forEach(px => { wheel(g, px, 0.33, -0.7, 0.33, 0.25); wheel(g, px, 0.28, 0.75, 0.28, 0.22); });
   g.position.set(x, 0, z); g.rotation.y = rotY; parent.add(g);
+  return g;
 }
 function reachStacker(parent, x, z, rotY = 0) {
   const g = new THREE.Group(), y = mat('#e0a800', { roughness: 0.5 });
@@ -1184,18 +1342,17 @@ function reachStacker(parent, x, z, rotY = 0) {
   // trucks parked along Cervantes inside the hatched area: 3 with timber, 1 with a container (cabs toward Juan Macaya)
   rig(trucksG, { x: 3, z: 21.9, rotY: -Math.PI / 2, load: 'timber', cab: '#f2f2f0' });
   rig(trucksG, { x: 3, z: 17.7, rotY: -Math.PI / 2, load: 'timber', cab: '#f2f2f0' });
-  rig(trucksG, { x: 3, z: 13.5, rotY: -Math.PI / 2, load: 'timber', cab: '#2a5d9a' });
+  rig(trucksG, { x: 3, z: 13.5, rotY: -Math.PI / 2, load: 'curtain', cab: '#1f3d6b', curtain: '#1f4f8f' });
   rig(trucksG, { x: 3, z: 9.3, rotY: -Math.PI / 2, load: 'container', cab: '#c23b2e', contColor: '#a9adb1' });
   // container truck waiting near the Macaya side (cab toward Cervantes)
   rig(trucksG, { x: 78, z: 27, rotY: Math.PI / 2, load: 'container', cab: '#c23b2e', contColor: '#9fa4a9' });
   // 15 containers in a row in front of the alero
   const cols = ['#8e3b33', '#2f5d8c', '#a9adb1', '#7a2e2e', '#9fa4a9', '#3a5f8f', '#8e3b33', '#b3b6b9', '#2a3f66', '#a3a7ab', '#7a2e2e', '#2f5d8c', '#9fa4a9', '#8e3b33', '#3a5f8f'];
-  for (let i = 0; i < 15; i++) container(trucksG, cols[i], 23.5 + i * 3.05, 0, 38.2);
-  label(trucksG, 'Contenedores', 'lbl tag', 45, 4, 38.2);
-  reachStacker(trucksG, 74, 41, 0);
+  for (let i = 0; i < 15; i++) container(trucksG, cols[i], 23.5 + i * 3.05, 0, 36.2);
+  label(trucksG, 'Contenedores', 'lbl tag', 45, 4, 36.2);
+  reachStacker(trucksG, 50, 22, 0);
   // forklifts: yard, docks and aisles
-  forklift(trucksG, 18, 52, 0.4); forklift(trucksG, 40.5, 55, -0.2, '#e8771e', true);
-  forklift(trucksG, 71, 53, 1.2);
+  forklift(trucksG, 9.5, 54, 0.4);
   forklift(trucksG, DOORS[1], 80, Math.PI, '#e8771e', true); forklift(trucksG, DOORS[3], 101, 0, '#e8771e', true);
   forklift(trucksG, DOORS[4], 70, Math.PI / 2, '#f2b705');
 }
@@ -1300,6 +1457,7 @@ function applyToggles() {
   locsG.visible = $('#t-locs').checked;
   labelR.domElement.classList.toggle('no-locs', !$('#t-locs').checked);
   trucksG.visible = $('#t-trucks').checked;
+  if (flowG) flowG.visible = $('#t-trucks').checked;
 }
 
 /* ---------- Panel ---------- */
@@ -1876,12 +2034,178 @@ $('#s-save').addEventListener('click', () => {
 renderStockUI();
 initCloud();
 
-window.bodega3d = { camera, controls, setView, fly, L2W, selectZone, selectLoc, snapshot, buildReport };
+/* ---------- Truck flow simulation ---------- */
+// Trucks arrive on Cervantes, queue on the street, are checked at the gate, drive to a free dock,
+// reverse in, are loaded (forklift), and leave through the Juan Macaya gate. One truck moves in the yard at a time.
+const FLOW = {
+  on: true, k: 30, perHour: 6, load: [30, 50], simT: 8 * 3600, nextArr: 8 * 3600 + 90,
+  trucks: [], queue: [], docks: DOORS.map(() => null), lock: null, served: 0, stay: 0, seq: 0, last: 0, uiT: 0,
+  g: new THREE.Group(), lifts: [],
+};
+flowG = FLOW.g; root.add(FLOW.g);
+const V3 = (x, z) => new THREE.Vector3(x, 0, z);
+const DOCK_KP = R.bodega.z0 - 0.4 - 12.6;                     // kingpin z when the trailer rear touches the dock
+const mkLeg = pts => { const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => V3(x, z)), false, 'centripetal'); return { c, len: c.getLength() }; };
+const LEG_IN = mkLeg([[-8, -78], [-8, 0], [-8, 22], [-7.4, 32], [-4, 37.4], [0, 38.5], [9, 38.5]]);
+const legToDock = i => { const dx = DOORS[i], ax = dx + 14; return mkLeg([[9, 38.5], [14, 38.6], [17.5, 40.3], [19.6, 43.6], [23.5, 46.1], [Math.max(ax, 27), 46.3]]); };
+const legReverse = i => { const dx = DOORS[i], ax = dx + 14; return mkLeg([[ax, 46.3], [dx + 7, 46.5], [dx + 2.5, 47.3], [dx, DOCK_KP]]); };
+const legExit = i => { const dx = DOORS[i], p = [[dx, DOCK_KP], [dx, 46.9], [dx + 4, 45.6], [dx + 12, 45.7]]; if (dx + 12 < 86) p.push([88, 45.7]); return mkLeg(p.concat([[94, 44.2], [98.5, 39.6], [101.5, 38.8], [106, 36.5], [107, 28], [107, 0], [107, -78]])); };
+const TYPES = [
+  { t: 'curtain', col: '#b3262b', job: 'Cargando' }, { t: 'curtain', col: '#1f4f8f', job: 'Cargando' }, { t: 'curtain', col: '#e9e9e6', job: 'Cargando' },
+  { t: 'container', col: '#8e3b33', job: 'Cargando' }, { t: 'container', col: '#2f5d8c', job: 'Cargando' }, { t: 'container', col: '#a9adb1', job: 'Cargando' },
+  { t: 'flat', job: 'Descargando' }, { t: 'flat', job: 'Descargando' },
+];
+const CABS = ['#f2f2f0', '#c23b2e', '#1f3d6b', '#e9e9e6', '#2b2e33', '#d9a400', '#3a6b4a'];
+const fRnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(97);
+// forklift per dock, inside the warehouse
+DOORS.forEach((dx, i) => { const f = forklift(FLOW.g, dx + 3.6, R.bodega.z0 + 3.2, 0, '#e8771e', true); f.userData.load.visible = false; FLOW.lifts.push(f); });
+// trail helpers: a breadcrumb list of kingpin positions, oldest first
+const pushHist = (h, p) => { if (!h.length || h[h.length - 1].distanceToSquared(p) > 0.09) { h.push(p.clone()); if (h.length > 260) h.shift(); } };
+function trailBack(h, from, d) {
+  let prev = from, rem = d;
+  for (let i = h.length - 1; i >= 0; i--) { const seg = prev.distanceTo(h[i]); if (seg >= rem && seg > 1e-6) return prev.clone().lerp(h[i], rem / seg); rem -= seg; prev = h[i]; }
+  return prev.clone();
+}
+const seedHist = (kp, dir, len = 16) => { const h = []; for (let d = len; d > 0.2; d -= 0.4) h.push(kp.clone().addScaledVector(dir, d)); return h; };
+function placeRig(T) {
+  T.tractor.position.copy(T.kp); T.tractor.rotation.y = Math.atan2(-T.fwd.x, -T.fwd.z);
+  T.trailer.position.copy(T.kp); T.trailer.rotation.y = Math.atan2(T.rear.x, T.rear.z);
+}
+function spin(T, d) { [T.tractor, T.trailer].forEach(o => (o.userData.wheels || []).forEach(([p, r]) => (p.rotation.x -= d / r))); }
+function newTruck(state) {
+  const ty = TYPES[Math.floor(fRnd() * TYPES.length)], id = ++FLOW.seq;
+  const T = { id, name: 'C' + String(id).padStart(2, '0'), ty, state, s: 0, kp: V3(0, 0), fwd: V3(0, -1), rear: V3(0, 1), hist: [], rhist: [], timer: 0, dock: -1, tArr: FLOW.simT, mode: 'fwd' };
+  T.tractor = tractor(CABS[Math.floor(fRnd() * CABS.length)]); T.trailer = trailer(ty.t, ty.col, ty.col);
+  FLOW.g.add(T.tractor, T.trailer);
+  T.tag = label(T.tractor, '', 'lbl truckl', 0, 5.3, -2.5);
+  FLOW.trucks.push(T);
+  return T;
+}
+function startLeg(T, leg, mode) {
+  T.leg = leg; T.s = 0; T.mode = mode;
+  if (mode === 'rev') { T.rhist = seedHist(T.kp, T.fwd, 6); T.dir0 = T.rear.clone(); }
+  else if (!T.hist.length) T.hist = seedHist(T.kp, T.rear);
+}
+// move along the current leg up to distance `target`; returns true when there
+function drive(T, dt, target, v) {
+  const left = target - T.s; if (left <= 0.001) return true;
+  const ds = Math.min(left, v * dt * Math.min(1, 0.25 + left / 8));
+  T.s += ds;
+  const u = Math.min(1, T.s / T.leg.len), kp = T.leg.c.getPointAt(u);
+  const moved = kp.distanceTo(T.kp); T.kp.copy(kp);
+  if (T.mode === 'fwd') {
+    pushHist(T.hist, kp); T.fwd.copy(T.leg.c.getTangentAt(u));
+    const rp = trailBack(T.hist, kp, 10.5); if (rp.distanceTo(kp) > 0.5) T.rear.copy(rp.sub(kp).normalize());
+    spin(T, moved);
+  } else {
+    pushHist(T.rhist, kp);
+    const e = u * u * (3 - 2 * u); T.rear.copy(T.dir0).lerp(V3(0, 1), e).normalize();
+    const fp = trailBack(T.rhist, kp, 4); if (fp.distanceTo(kp) > 0.5) T.fwd.copy(fp.sub(kp).normalize());
+    spin(T, -moved);
+  }
+  placeRig(T);
+  return T.s >= target - 0.001;
+}
+function freeDock() { const free = FLOW.docks.map((d, i) => (d ? -1 : i)).filter(i => i >= 0); return free.length ? free[Math.floor(fRnd() * free.length)] : -1; }
+function stepTruck(T, dt, sdt) {
+  const sf = Math.min(2, Math.max(0.6, FLOW.k / 30)), vF = 7.5 * sf, vR = 2.4 * sf;
+  switch (T.state) {
+    case 'arriving': {
+      const qi = FLOW.queue.indexOf(T), target = Math.max(T.s, T.leg.len - qi * 21);
+      if (drive(T, dt, target, vF) && qi === 0 && T.s >= T.leg.len - 0.01) { T.state = 'gate'; T.timer = 120 + fRnd() * 120; }
+      break;
+    }
+    case 'gate':
+      T.timer -= sdt;
+      if (T.timer <= 0 && !FLOW.lock) { const d = freeDock(); if (d >= 0) { T.dock = d; FLOW.docks[d] = T; FLOW.lock = T; FLOW.queue.shift(); T.state = 'toDock'; startLeg(T, legToDock(d), 'fwd'); } }
+      break;
+    case 'toDock': if (drive(T, dt, T.leg.len, vF)) { T.state = 'reversing'; startLeg(T, legReverse(T.dock), 'rev'); } break;
+    case 'reversing': if (drive(T, dt, T.leg.len, vR)) { T.state = 'loading'; FLOW.lock = null; T.timer = T.total = (FLOW.load[0] + fRnd() * (FLOW.load[1] - FLOW.load[0])) * 60; } break;
+    case 'loading':
+      T.timer -= sdt;
+      if (T.timer <= 0) { T.state = 'ready'; if (T.trailer.userData.packs) T.trailer.userData.packs.visible = false; }
+      break;
+    case 'ready':
+      if (!FLOW.lock) { FLOW.lock = T; T.state = 'leaving'; T.hist = seedHist(T.kp, T.rear); startLeg(T, legExit(T.dock), 'fwd'); }
+      break;
+    case 'leaving':
+      if (T.dock >= 0 && T.s > 14) { FLOW.docks[T.dock] = null; T.dock = -2; }
+      if (FLOW.lock === T && T.kp.x > 101.5) FLOW.lock = null;
+      if (drive(T, dt, T.leg.len, vF)) {
+        if (FLOW.lock === T) FLOW.lock = null;
+        FLOW.served++; FLOW.stay += FLOW.simT - T.tArr;
+        T.tractor.remove(T.tag); FLOW.g.remove(T.tractor, T.trailer); T.tag.element.remove();
+        FLOW.trucks.splice(FLOW.trucks.indexOf(T), 1);
+      }
+      break;
+  }
+}
+const STATE_TXT = T => ({
+  arriving: () => FLOW.queue.indexOf(T) > 0 ? `En cola (${FLOW.queue.indexOf(T)})` : 'Llegando',
+  gate: () => 'Control en gate', toDock: () => `Hacia portón ${T.dock + 1}`, reversing: () => `Retrocediendo a P${T.dock + 1}`,
+  loading: () => `${T.ty.job} P${T.dock + 1} · ${Math.round((1 - T.timer / T.total) * 100)} %`, ready: () => 'Listo, esperando salida', leaving: () => 'Saliendo',
+}[T.state]());
+function flowTick(now) {
+  const dt = Math.min(0.1, (now - (FLOW.last || now)) / 1000); FLOW.last = now;
+  if (!FLOW.on || !dt) return;
+  const sdt = dt * FLOW.k; FLOW.simT += sdt;
+  // arrivals
+  if (FLOW.simT >= FLOW.nextArr) {
+    if (FLOW.queue.length < 6) {
+      const T = newTruck('arriving'); T.kp.copy(LEG_IN.c.getPointAt(0)); T.fwd.copy(LEG_IN.c.getTangentAt(0)); T.rear.copy(T.fwd).negate();
+      T.hist = []; startLeg(T, LEG_IN, 'fwd'); placeRig(T); FLOW.queue.push(T);
+    }
+    FLOW.nextArr = FLOW.simT + (3600 / FLOW.perHour) * (0.6 + fRnd() * 0.8);
+  }
+  [...FLOW.trucks].forEach(T => stepTruck(T, dt, sdt));
+  // gate barrier opens while a truck drives in
+  const open = FLOW.lock && FLOW.lock.state === 'toDock' && FLOW.lock.kp.x < 24;
+  gateArm.rotation.x += ((open ? -1.35 : 0) - gateArm.rotation.x) * Math.min(1, dt * 3);
+  // dock forklifts shuttle between the warehouse and the trailer
+  FLOW.lifts.forEach((f, i) => {
+    const T = FLOW.docks[i], busy = T && T.state === 'loading', dx = DOORS[i];
+    if (!busy) { f.position.x += (dx + 3.6 - f.position.x) * Math.min(1, dt * 2); f.position.z += (R.bodega.z0 + 3.2 - f.position.z) * Math.min(1, dt * 2); f.userData.load.visible = false; return; }
+    const ph = (now / 1000 * 0.55 + i * 0.37) % 1, toward = ph < 0.5, e = toward ? ph * 2 : (1 - ph) * 2, ee = e * e * (3 - 2 * e);
+    f.position.set(dx + 3.6 * (1 - Math.min(1, ee * 3)), 0, R.bodega.z0 + 3.4 - ee * 4.2);
+    f.userData.load.visible = T.ty.job === 'Cargando' ? toward : !toward;
+  });
+  // labels and panel
+  if (now - FLOW.uiT > 400) { FLOW.uiT = now; FLOW.trucks.forEach(T => { const t = `${T.name} · ${STATE_TXT(T)}`; if (T.tag.element.textContent !== t) T.tag.element.textContent = t; T.tag.element.dataset.st = T.state; }); renderFlowUI(); }
+}
+function renderFlowUI() {
+  const hh = Math.floor(FLOW.simT / 3600) % 24, mm = Math.floor(FLOW.simT / 60) % 60;
+  const inPlant = FLOW.trucks.filter(T => T.state !== 'arriving' || FLOW.queue.indexOf(T) === 0).length;
+  const busy = FLOW.docks.filter(Boolean).length;
+  $('#fl-stats').innerHTML = `<div class="fstat"><b>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b><small>hora simulada</small></div>
+    <div class="fstat"><b>${Math.max(0, FLOW.queue.length - (FLOW.queue[0]?.state === 'gate' ? 1 : 0))}</b><small>en cola</small></div>
+    <div class="fstat"><b>${busy}/5</b><small>andenes</small></div>
+    <div class="fstat"><b>${FLOW.served}</b><small>atendidos</small></div>
+    <div class="fstat"><b>${FLOW.served ? Math.round(FLOW.stay / FLOW.served / 60) : '—'}</b><small>min en planta</small></div>`;
+  $('#fl-docks').innerHTML = FLOW.docks.map((T, i) => `<span class="dk ${T ? (T.state === 'loading' ? 'busy' : 'mov') : ''}" title="${T ? T.name + ' · ' + STATE_TXT(T) : 'Libre'}">P${i + 1}${T && T.state === 'loading' ? `<i style="width:${Math.round((1 - T.timer / T.total) * 100)}%"></i>` : ''}</span>`).join('');
+}
+// warm start: three trucks already at the docks
+[0, 2, 3].forEach((d, n) => {
+  const T = newTruck('loading'); T.dock = d; FLOW.docks[d] = T;
+  T.kp.copy(V3(DOORS[d], DOCK_KP)); T.fwd.copy(V3(0, -1)); T.rear.copy(V3(0, 1)); placeRig(T);
+  T.total = (FLOW.load[0] + fRnd() * (FLOW.load[1] - FLOW.load[0])) * 60; T.timer = T.total * (0.25 + n * 0.3); T.tArr = FLOW.simT - 1800;
+});
+$('#fl-play').addEventListener('click', () => { FLOW.on = !FLOW.on; FLOW.last = 0; $('#fl-play').textContent = FLOW.on ? 'Pausar' : 'Reanudar'; $('#fl-play').setAttribute('aria-pressed', String(!FLOW.on)); });
+$('#fl-k').addEventListener('change', e => { FLOW.k = +e.target.value; });
+$('#fl-rate').addEventListener('change', e => { FLOW.perHour = +e.target.value; FLOW.nextArr = Math.min(FLOW.nextArr, FLOW.simT + 3600 / FLOW.perHour); });
+$('#fl-load').addEventListener('change', e => { FLOW.load = e.target.value.split('-').map(Number); });
+$('#fl-follow').addEventListener('click', () => {
+  const T = FLOW.lock || FLOW.trucks.find(t => t.state !== 'loading') || FLOW.trucks[0]; if (!T) return;
+  const p = L2W(T.kp.x, 0, T.kp.z); fly(p.clone().add(new THREE.Vector3(18, 22, -26)), p.clone().setY(1.5));
+});
+renderFlowUI();
+
+window.bodega3d = { FLOW, camera, controls, setView, fly, L2W, selectZone, selectLoc, snapshot, buildReport };
 applyToggles();
 const [p0, t0] = views.general();
 camera.position.copy(p0); controls.target.copy(t0);
 renderer.setAnimationLoop(now => {
   if (anim) anim(now);
+  flowTick(now);
   controls.update();
   updateCompass();
   if (typeof LOT_ROUTE !== 'undefined') LOT_ROUTE.children.forEach(o => { if (o.userData.bob) { o.position.y = 6.5 + Math.sin(now / 250) * 0.5; o.rotation.y = now / 600; } });
