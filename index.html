@@ -183,6 +183,10 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
 .sl{height:12px;border-radius:2px;border:1px solid var(--line);background:transparent}
 .sl.full{background:#5b7fa6;border-color:#5b7fa6}
 .sl.work{background:#e5a900;border-color:#e5a900}
+.sl{position:relative;overflow:hidden;height:16px}
+.sl.filling{border-color:#5b7fa6}
+.sl.filling i{position:absolute;left:0;right:0;bottom:0;background:#5b7fa6;opacity:.75}
+.sl.full{background:#2e9d57;border-color:#2e9d57}
 .fstk{margin-top:5px;font:600 11px var(--f-mono);color:var(--muted)}
 .dk{position:relative;overflow:hidden;text-align:center;font:600 11px var(--f-mono);padding:3px 0;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
 .dk.busy{border-color:#2e9d57;color:var(--fg)}
@@ -194,7 +198,7 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
 .fnote{margin:6px 0 0;color:var(--muted);font-size:11.5px;line-height:1.35}
 .lbl.truckl{font:600 10.5px var(--f-mono);padding:2px 6px;background:#1b2129;color:#fff;border-color:#1b2129}
 .lbl.truckl[data-st="loading"]{background:#2e7d4f;border-color:#2e7d4f}
-.lbl.truckl[data-st="atStack"],.lbl.truckl[data-st="toStack"]{background:#b07800;border-color:#b07800}
+.lbl.truckl[data-st="atStop"],.lbl.truckl[data-st="toStop"]{background:#b07800;border-color:#b07800}
 @media (max-width:600px){.flow{width:auto;left:max(12px,env(safe-area-inset-left,0px));top:auto;bottom:62px}.flow details{display:none}}
 </style>
 </head>
@@ -221,14 +225,15 @@ ol.route{margin:8px 0 0;padding-left:20px;font-size:13px;line-height:1.5}
 <main class="app">
   <div class="view" id="view">
     <div class="flow" id="flow">
-      <div class="flowhead"><b>Flujo de camiones</b><span class="fbtns"><button id="fl-follow" type="button" title="Llevar la cámara al camión en movimiento">Ver</button><button id="fl-play" type="button" aria-pressed="false">Pausar</button></span></div>
+      <div class="flowhead"><b>Flujo de camiones</b><span class="fbtns"><button id="fl-follow" type="button" title="Llevar la cámara a la grúa stacker">Ver grúa</button><button id="fl-play" type="button" aria-pressed="false">Pausar</button></span></div>
       <div class="fstats" id="fl-stats"></div>
       <div class="fslots" id="fl-docks"></div>
       <div class="fstk" id="fl-stk"></div>
       <details><summary>Ajustes de la simulación</summary>
         <label class="frow">Velocidad<select id="fl-k"><option value="10">x10</option><option value="30" selected>x30</option><option value="60">x60</option><option value="120">x120</option></select></label>
         <label class="frow">Llegadas<select id="fl-rate"><option value="3">3 camiones/h</option><option value="6" selected>6 camiones/h</option><option value="9">9 camiones/h</option><option value="12">12 camiones/h</option></select></label>
-        <p class="fnote">Simulación ilustrativa con tiempos supuestos. Los camiones entran por Cervantes, pasan el gate, circulan por detrás de los contenedores (nunca bajo el alero) y salen por Juan Macaya. La grúa stacker descarga contenedores del camión al patio (entrega) o los carga desde el patio al camión (retiro). Las grúas horquilla llenan los contenedores desde la bodega.</p>
+        <label class="frow">Llenado de un contenedor<select id="fl-fill"><option value="60">1 h</option><option value="120" selected>2 h</option><option value="180">3 h</option></select></label>
+        <p class="fnote">Simulación ilustrativa con tiempos supuestos y una sola grúa stacker. Los camiones circulan por detrás del tendido (nunca bajo el alero). El contenedor vacío que llega se deja en el bloque de vacíos junto a la muralla de Pedro Montt. El tendido se trabaja solo por sus extremos: los llenos se levantan al bloque de llenos y, si queda espacio, se tiende un vacío. Los camiones de retiro se cargan con contenedores llenos del bloque.</p>
       </details>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -1353,7 +1358,7 @@ function reachStacker(parent, x, z, rotY = 0) {
   rig(trucksG, { x: 3, z: 9.3, rotY: -Math.PI / 2, load: 'container', cab: '#c23b2e', contColor: '#a9adb1' });
   // 15 containers in a row in front of the alero
   const cols = ['#8e3b33', '#2f5d8c', '#a9adb1', '#7a2e2e', '#9fa4a9', '#3a5f8f', '#8e3b33', '#b3b6b9', '#2a3f66', '#a3a7ab', '#7a2e2e', '#2f5d8c', '#9fa4a9', '#8e3b33', '#3a5f8f'];
-  label(trucksG, 'Contenedores', 'lbl tag', 45, 4, 36.2);
+  label(trucksG, 'Tendido (llenado de contenedores)', 'lbl tag', 49.9, 4, 36.2);
   // forklifts: yard, docks and aisles
   forklift(trucksG, 9.5, 54, 0.4);
   forklift(trucksG, DOORS[1], 80, Math.PI, '#e8771e', true); forklift(trucksG, DOORS[3], 101, 0, '#e8771e', true);
@@ -2038,188 +2043,261 @@ renderStockUI();
 initCloud();
 
 /* ---------- Truck flow simulation ---------- */
-// Container trucks enter through the Cervantes gate, drive along the lane BEHIND the container row (Pedro Montt side,
-// never under the alero), stop beside a slot, and the reach stacker either takes the container off the truck (delivery)
-// or puts a full container on it (pickup). They leave through the Juan Macaya gate. Forklifts stuff the containers from the warehouse.
+// One reach stacker. Trucks drive along the lane behind the container row (Pedro Montt side, never under the alero).
+// - delivery truck: the stacker takes its (empty) container to the EMPTIES block by the Pedro Montt wall
+// - pickup truck: the stacker loads a FULL container from the FULLS block onto it
+// - the "tendido" (row being stuffed from the warehouse) is only reachable at its two ends:
+//   full containers at an end go to the FULLS block; when an end has room, an empty is laid from the EMPTIES block.
 const FLOW = {
-  on: true, k: 30, perHour: 6, simT: 8 * 3600, nextArr: 8 * 3600 + 60,
+  on: true, k: 30, perHour: 6, fillMin: 120, simT: 8 * 3600, nextArr: 8 * 3600 + 60,
   trucks: [], queue: [], lock: null, served: 0, stay: 0, seq: 0, last: 0, uiT: 0,
   g: new THREE.Group(), lifts: [], row: [],
 };
 flowG = FLOW.g; root.add(FLOW.g);
 const V3 = (x, z) => new THREE.Vector3(x, 0, z);
-const ROW_Z = 36.2, LANE_Z = 24, SLOT_X = i => 23.5 + i * 3.05, STK_Z = 15.5, CONT_C = 5.85;
-const ROW_COLS = ['#8e3b33', '#2f5d8c', '#a9adb1', '#7a2e2e', '#9fa4a9', '#3a5f8f', '#8e3b33', '#b3b6b9', '#2a3f66', '#a3a7ab', '#7a2e2e', '#2f5d8c', '#9fa4a9', '#8e3b33', '#3a5f8f'];
-const EMPTY0 = [3, 8, 11, 13];
-for (let i = 0; i < 15; i++) FLOW.row.push(EMPTY0.includes(i) ? null : container(trucksG, ROW_COLS[i], SLOT_X(i), 0, ROW_Z));
+const ROW_Z = 36.2, LANE_Z = 24, STK_Z = 15.5, CONT_C = 5.85, CH = 2.59, TIERS = 4, SLOT_X = i => 28.5 + i * 3.05;
+const CONT_COLS = ['#8e3b33', '#2f5d8c', '#a9adb1', '#7a2e2e', '#9fa4a9', '#3a5f8f', '#b3b6b9', '#2a3f66', '#a3a7ab', '#c25a2a'];
+const fRnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(97);
+const rCol = () => CONT_COLS[Math.floor(fRnd() * CONT_COLS.length)];
+// container blocks along the Pedro Montt wall (containers parallel to the wall, up to 4 high)
+const mkBlock = (name, bays) => ({ name, cols: bays.flatMap(x => [{ x, z: 4.8, s: [] }, { x, z: 7.62, s: [] }]) });
+const BLK = { vac: mkBlock('vacíos', [32.2, 45.2]), full: mkBlock('llenos', [58.2, 71.2]) };
+const blkCount = b => b.cols.reduce((a, c) => a + c.s.length, 0), blkCap = b => b.cols.length * TIERS;
+const putPos = b => b.cols.filter(c => c.s.length < TIERS).sort((p, q) => p.s.length - q.s.length || p.z - q.z || p.x - q.x)[0];   // lowest, back row first
+const takePos = b => b.cols.filter(c => c.s.length).sort((p, q) => q.s.length - p.s.length || q.z - p.z || p.x - q.x)[0];        // highest, front row first
+function blockAdd(b, col, c) { trucksG.attach(c); c.position.set(col.x, col.s.length * CH, col.z); c.rotation.set(0, Math.PI / 2, 0); col.s.push(c); }
+[[BLK.vac, 5], [BLK.full, 4]].forEach(([b, n]) => { for (let i = 0; i < n; i++) blockAdd(b, putPos(b), container(trucksG, rCol(), 0, 0, 0)); });
+label(trucksG, 'Bloque contenedores vacíos', 'lbl tag', 38.7, 12, 6.2);
+label(trucksG, 'Bloque contenedores llenos', 'lbl tag', 64.7, 12, 6.2);
+// tendido: 15 slots, always one contiguous run, worked only at its ends
+for (let i = 0; i < 15; i++) FLOW.row.push(i >= 2 && i <= 12 ? { c: container(trucksG, rCol(), SLOT_X(i), 0, ROW_Z), fill: i === 2 || i === 12 ? 1 : fRnd() * 0.9 } : null);
+const rowEnds = () => { const idx = FLOW.row.map((r, i) => (r ? i : -1)).filter(i => i >= 0); return idx.length ? [idx[0], idx[idx.length - 1]] : null; };
+
 const mkLeg = pts => { const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => V3(x, z)), false, 'centripetal'); return { c, len: c.getLength() }; };
 const mono = pts => pts.filter((p, i) => i === 0 || p[0] > pts[i - 1][0] + 1.5 || p[0] >= 101);
 const LEG_IN = mkLeg([[-8, -78], [-8, 0], [-8, 22], [-7.4, 32], [-4, 37.4], [0, 38.5], [9, 38.5]]);
-const legToSlot = i => mkLeg(mono([[9, 38.5], [14, 38.4], [17.6, 36.5], [19.6, 32], [20.8, 27.4], [23.5, 24.4], [27, LANE_Z], [SLOT_X(i) + CONT_C, LANE_Z]]));
+const legToStop = x => mkLeg(mono([[9, 38.5], [14, 38.4], [17.6, 36.5], [19.6, 32], [20.8, 27.4], [23.5, 24.4], [27, LANE_Z], [x, LANE_Z]]));
 const legExit = x => mkLeg([...mono([[x, LANE_Z], [x + 6, LANE_Z], [74, LANE_Z], [80, 26.6], [86, 31], [93, 35.2], [98.3, 38.6]]), [101.5, 38.8], [106, 36.5], [107, 28], [107, 0], [107, -78]]);
 const CABS = ['#f2f2f0', '#c23b2e', '#1f3d6b', '#e9e9e6', '#2b2e33', '#d9a400', '#3a6b4a'];
-const fRnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(97);
 
-/* reach stacker: body + telescopic boom + spreader, animated */
-const STK = { g: new THREE.Group(), boom: null, inner: null, sp: new THREE.Group(), x: SLOT_X(7), yaw: Math.PI, job: null, phase: 'idle', t: 0, carry: null, spYaw: Math.PI / 2 };
+/* ---------- reach stacker (red body, black boom, yellow 40' spreader) ---------- */
+const STK = { g: new THREE.Group(), sp: new THREE.Group(), x: 45.2, z: STK_Z, yaw: 0, acts: [], cur: null, carry: null, job: null, txt: 'disponible' };
+const cylM = mat('#1d1f22', { metalness: 0.4, roughness: 0.4 });
+const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 14);
+function orientCyl(m, a, b, r) { const d = b.clone().sub(a), L = d.length(); m.position.copy(a).addScaledVector(d, 0.5); m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
 {
-  const y = mat('#e0a800', { roughness: 0.5 }), g = STK.g;
-  box(g, 3.4, 1.3, 8.4, null, 0, 1.55, 0, { material: y });
-  box(g, 3.6, 1.6, 1.8, null, 0, 2.0, 4.0, { material: y });
-  [-1, 1].forEach(s => { wheel(g, s * 1.45, 0.9, -2.6, 0.9, 0.6); wheel(g, s * 1.95, 0.9, -2.6, 0.9, 0.45); wheel(g, s * 1.45, 0.8, 2.9, 0.8, 0.55); });
-  box(g, 1.7, 2.0, 2.0, null, -0.6, 3.2, 0.8, { material: y });
-  box(g, 1.72, 1.2, 2.02, null, -0.6, 3.6, 0.8, { material: glassM, cast: false });
-  box(g, 1.9, 0.12, 2.2, null, -0.6, 4.25, 0.8, { material: darkM });
-  box(g, 0.25, 0.2, 0.25, null, -0.6, 4.4, 0.8, { material: amberM, cast: false });
+  const red = mat('#c8372d', { roughness: 0.45, metalness: 0.2 }), blk = mat('#24272b', { roughness: 0.5, metalness: 0.3 }), g = STK.g;
+  box(g, 2.7, 1.1, 7.8, null, 0, 1.55, 0.2, { material: red });                                    // chassis
+  box(g, 3.5, 0.25, 2.1, null, 0, 2.15, -2.6, { material: blk });                                  // front fenders
+  box(g, 2.6, 1.3, 2.6, null, 0.35, 2.75, 2.2, { material: red });                                // engine hood
+  for (let k = 0; k < 6; k++) box(g, 0.04, 0.7, 2.0, null, 1.66, 2.75, 1.4 + k * 0.03, { material: blk, cast: false }); // grille slats
+  box(g, 3.6, 2.1, 1.7, null, 0, 2.35, 4.35, { material: red });                                  // counterweight
+  box(g, 3.62, 0.25, 1.72, null, 0, 1.35, 4.35, { material: blk, cast: false });
+  [-1.4, 1.4].forEach(x => box(g, 0.35, 0.2, 0.05, null, x, 2.9, 5.21, { material: tailM, cast: false }));
+  const bc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 12), amberM); bc.position.set(-1.45, 5.25, 0.35); g.add(bc); // beacon
+  // cab: frame posts, glass, roof, steps
+  const cx = -1.45, cz = -0.2;
+  box(g, 1.45, 0.25, 1.9, null, cx, 2.2, cz, { material: blk });
+  box(g, 1.35, 1.95, 1.8, null, cx, 3.3, cz, { material: glassM, cast: false });
+  [[-0.7, -0.9], [0.7, -0.9], [-0.7, 0.9], [0.7, 0.9]].forEach(([dx, dz]) => box(g, 0.1, 2.0, 0.1, null, cx + dx, 3.3, cz + dz, { material: red }));
+  box(g, 1.6, 0.14, 2.05, null, cx, 4.34, cz, { material: red });
+  box(g, 1.2, 0.18, 0.25, null, cx, 4.48, cz - 0.95, { material: headM, cast: false });                                // work lights
+  [0.6, 1.2].forEach(y => box(g, 0.5, 0.06, 0.35, null, cx - 0.95, y, cz + 0.4, { material: greyM, cast: false }));     // steps
+  // boom pivot brackets
+  [0.15, 1.05].forEach(x => box(g, 0.14, 1.2, 1.1, null, x, 2.9, 2.8, { material: blk }));
+  // wheels: big dual front drive, rear steer
+  [-1, 1].forEach(s => { wheel(g, s * 1.25, 0.95, -2.6, 0.95, 0.6); wheel(g, s * 1.9, 0.95, -2.6, 0.95, 0.55); wheel(g, s * 1.5, 0.85, 3.0, 0.85, 0.6); });
   FLOW.g.add(g);
-  STK.boom = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1), y); STK.boom.castShadow = true; FLOW.g.add(STK.boom);
-  STK.inner = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 1), mat('#c99400')); STK.inner.castShadow = true; FLOW.g.add(STK.inner);
-  const sp = STK.sp; FLOW.g.add(sp);
-  box(sp, 6.1, 0.45, 0.7, null, 0, 0, 0, { material: y });
-  box(sp, 0.9, 0.9, 0.9, null, 0, 0.45, 0, { material: darkM });
-  [-1, 1].forEach(s => box(sp, 0.6, 0.35, 2.44, null, s * 3.2, -0.1, 0, { material: y }));
-  STK.tag = label(STK.g, 'Grúa stacker', 'lbl truckl', 0, 6.2, 0);
-  STK.sp.position.set(STK.x, 6.5, STK_Z + 6); STK.sp.rotation.y = STK.spYaw;
+  STK.boom = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.0, 1), blk); STK.boom.castShadow = true;
+  STK.inner = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.75, 1), mat('#3a3e44', { metalness: 0.3 })); STK.inner.castShadow = true;
+  STK.cyl = [0, 1].map(() => { const b = new THREE.Mesh(unitCyl, cylM), r = new THREE.Mesh(unitCyl, chromeM); FLOW.g.add(b, r); return [b, r]; });
+  STK.hang = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1, 0.5), blk);
+  FLOW.g.add(STK.boom, STK.inner, STK.hang);
+  // 40' telescopic spreader (long axis = local x)
+  const y = mat('#f2b705', { roughness: 0.45, metalness: 0.2 }), sp = STK.sp;
+  box(sp, 3.8, 0.55, 0.9, null, 0, 0, 0, { material: y });
+  [-1, 1].forEach(s => {
+    box(sp, 4.4, 0.38, 0.6, null, s * 3.6, 0, 0, { material: y });
+    box(sp, 0.55, 0.4, 2.44, null, s * 5.85, -0.05, 0, { material: y });
+    [-1, 1].forEach(t => { box(sp, 0.22, 0.22, 0.22, null, s * 5.85, -0.32, t * 1.1, { material: blk, cast: false }); const fl = box(sp, 0.08, 0.55, 0.55, null, s * 6.05, -0.4, t * 1.2, { material: y, cast: false }); fl.rotation.z = s * 0.4; });
+  });
+  box(sp, 1.0, 0.7, 1.0, null, 0, 0.6, 0, { material: blk });          // rotator
+  FLOW.g.add(sp);
+  STK.tag = label(STK.g, 'Grúa stacker', 'lbl truckl', 0, 6.4, 0);
 }
+const fwdOf = yaw => new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+// the spreader is symmetric: aim for the equivalent angle (±180°) closest to where it is
+const nearMod = y => { const d = ((y - STK.sp.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return Math.abs(d) > Math.PI / 2 ? y + Math.PI : y; };
+const restPose = () => { const f = fwdOf(STK.yaw); return { x: STK.x + f.x * 6.5, y: 6.8, z: STK.z + f.z * 6.5, yaw: STK.yaw }; };
 function stackerPose() {
-  STK.g.position.set(STK.x, 0, STK_Z); STK.g.rotation.y = STK.yaw;
-  const piv = new THREE.Vector3(0.8, 3.0, 3.0).applyAxisAngle(new THREE.Vector3(0, 1, 0), STK.yaw).add(STK.g.position);
-  const end = STK.sp.position.clone().add(new THREE.Vector3(0, 0.7, 0)), L = piv.distanceTo(end), outer = Math.min(L, 9.5);
-  const dir = end.clone().sub(piv).normalize();
+  STK.g.position.set(STK.x, 0, STK.z); STK.g.rotation.y = STK.yaw;
+  const Y = new THREE.Vector3(0, 1, 0), at = v => v.applyAxisAngle(Y, STK.yaw).add(STK.g.position);
+  const piv = at(new THREE.Vector3(0.6, 3.3, 2.8)), end = STK.sp.position.clone().add(new THREE.Vector3(0, 1.6, 0));
+  const L = piv.distanceTo(end), outer = Math.min(L, 9.5), dir = end.clone().sub(piv).normalize();
   STK.boom.position.copy(piv).addScaledVector(dir, outer / 2); STK.boom.scale.set(1, 1, outer); STK.boom.lookAt(end);
-  STK.inner.position.copy(piv).addScaledVector(dir, (outer + L) / 2 - 0.3); STK.inner.scale.set(1, 1, Math.max(0.5, L - outer + 0.6)); STK.inner.lookAt(end);
-}
-stackerPose();
-const approach = (cur, tgt, rate) => cur + Math.sign(tgt - cur) * Math.min(Math.abs(tgt - cur), rate);
-const angTo = (a, b, r) => { let d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + Math.sign(d) * Math.min(Math.abs(d), r); };
-// one transfer job: { truck, slot, kind: 'entrega' | 'retiro' }
-function stackerTick(dt) {
-  const sf = Math.min(2, Math.max(0.6, FLOW.k / 30)), J = STK.job, sp = STK.sp.position;
-  const goSp = (x, y, z, yaw) => { const r = 3.2 * sf * dt; sp.x = approach(sp.x, x, r); sp.y = approach(sp.y, y, r * 0.8); sp.z = approach(sp.z, z, r * 1.3); STK.sp.rotation.y = angTo(STK.sp.rotation.y, yaw, 1.2 * sf * dt); return Math.abs(sp.x - x) + Math.abs(sp.y - y) + Math.abs(sp.z - z) < 0.02 && Math.abs(STK.sp.rotation.y - yaw) < 0.01; };
-  const rest = () => goSp(STK.x, 6.2, STK_Z + 6.5, Math.PI / 2);
-  if (!J) { STK.phase = 'idle'; rest(); stackerPose(); return; }
-  const sx = SLOT_X(J.slot), truckTop = 1.36 + 2.59 + 0.25, groundTop = 2.59 + 0.25, H = 7.6, A = Math.PI / 2;  // spreader along truck (x) = 0, along slot (z) = π/2
-  const T = J.truck;
-  switch (STK.phase) {
-    case 'idle': STK.phase = 'drive'; break;
-    case 'drive': {
-      rest();
-      if (Math.abs(STK.x - sx) > 0.05) { STK.yaw = angTo(STK.yaw, STK.x < sx ? -Math.PI / 2 : Math.PI / 2, 1.4 * sf * dt); if (Math.abs(Math.sin(STK.yaw)) > 0.99) { const ox = STK.x; STK.x = approach(STK.x, sx, 4.5 * sf * dt); (STK.g.userData.wheels || []).forEach(([p, r]) => (p.rotation.x -= Math.abs(STK.x - ox) / r)); } }
-      else { STK.yaw = angTo(STK.yaw, Math.PI, 1.4 * sf * dt); if (Math.abs(STK.yaw - Math.PI) < 0.01 && T.state === 'atStack') STK.phase = 'p1'; }
-      break;
-    }
-    case 'p1': if (J.kind === 'entrega' ? goSp(sx, H, LANE_Z, 0) : goSp(sx, H, ROW_Z, A)) STK.phase = 'p2'; break;
-    case 'p2': if (J.kind === 'entrega' ? goSp(sx, truckTop, LANE_Z, 0) : goSp(sx, groundTop, ROW_Z, A)) {
-      const c = J.kind === 'entrega' ? T.trailer.userData.cont : FLOW.row[J.slot];
-      STK.sp.attach(c); STK.carry = c; if (J.kind === 'entrega') T.trailer.userData.cont = null; else FLOW.row[J.slot] = null;
-      STK.phase = 'p3'; STK.t = 0.6;
-    } break;
-    case 'p3': if ((STK.t -= dt * sf) <= 0 && (J.kind === 'entrega' ? goSp(sx, H, LANE_Z, 0) : goSp(sx, H, ROW_Z, A))) STK.phase = 'p4'; break;
-    case 'p4': if (J.kind === 'entrega' ? goSp(sx, H, ROW_Z, A) : goSp(sx, H, LANE_Z, 0)) STK.phase = 'p5'; break;
-    case 'p5': if (J.kind === 'entrega' ? goSp(sx, groundTop, ROW_Z, A) : goSp(sx, truckTop, LANE_Z, 0)) {
-      const c = STK.carry; STK.carry = null;
-      if (J.kind === 'entrega') { trucksG.attach(c); c.position.set(sx, 0, ROW_Z); c.rotation.set(0, 0, 0); FLOW.row[J.slot] = c; }
-      else { T.trailer.attach(c); c.position.set(0, 1.36, CONT_C); c.rotation.set(0, 0, 0); T.trailer.userData.cont = c; }
-      STK.phase = 'p6'; STK.t = 0.6;
-    } break;
-    case 'p6': if ((STK.t -= dt * sf) <= 0 && rest()) { T.state = 'ready'; STK.job = null; STK.phase = 'idle'; } break;
-  }
-  stackerPose();
-}
-const STK_TXT = () => !STK.job ? 'Grúa · disponible' : STK.phase === 'drive' ? 'Grúa · se posiciona' : STK.job.kind === 'entrega' ? `Grúa · descarga a S${STK.job.slot + 1}` : `Grúa · carga desde S${STK.job.slot + 1}`;
-
-// forklifts stuff containers from the warehouse doors (they work under the alero; trucks never go there)
-DOORS.forEach((dx, i) => { const f = forklift(FLOW.g, dx, R.bodega.z0 + 2.5, 0, '#e8771e', true); f.userData.load.visible = false; FLOW.lifts.push(f); });
-function liftTick(now) {
-  const busy = STK.job ? STK.job.slot : -1;
-  FLOW.lifts.forEach((f, i) => {
-    const dx = DOORS[i];
-    let best = -1, bd = 1e9; FLOW.row.forEach((c, k) => { if (c && k !== busy) { const d = Math.abs(SLOT_X(k) - dx) + k * 0.001; if (d < bd) { bd = d; best = k; } } });
-    const A = new THREE.Vector3(dx, 0, R.bodega.z0 + 2.2);
-    if (best < 0 || bd > 14) { f.position.lerp(A, 0.05); f.userData.load.visible = false; return; }
-    const B = new THREE.Vector3(SLOT_X(best), 0, ROW_Z + 6.1 + 2.5), dir = B.clone().sub(A);
-    const ph = (now / 1000 * 0.16 + i * 0.29) % 1, toward = ph < 0.5, e = toward ? ph * 2 : (1 - ph) * 2, ee = e * e * (3 - 2 * e);
-    f.position.copy(A).addScaledVector(dir, ee); f.rotation.y = Math.atan2(-dir.x, -dir.z);
-    f.userData.load.visible = toward;
+  const inL = Math.max(0.6, L - outer + 1.2);
+  STK.inner.position.copy(piv).addScaledVector(dir, outer - 0.6 + inL / 2); STK.inner.scale.set(1, 1, inL); STK.inner.lookAt(end);
+  STK.hang.position.copy(STK.sp.position).add(new THREE.Vector3(0, 1.25, 0)); STK.hang.scale.set(1, 0.9, 1);
+  // twin lift cylinders: chassis front → boom (≈ 45 % of the outer section)
+  const side = new THREE.Vector3(1, 0, 0).applyAxisAngle(Y, STK.yaw);
+  [-0.45, 0.45].forEach((o, i) => {
+    const a = at(new THREE.Vector3(0.6 + o, 2.0, -1.4)), b = piv.clone().addScaledVector(dir, outer * 0.45).addScaledVector(side, o).add(new THREE.Vector3(0, -0.5, 0));
+    const m = a.clone().lerp(b, 0.55); orientCyl(STK.cyl[i][0], a, m, 0.2); orientCyl(STK.cyl[i][1], m.clone().lerp(a, 0.05), b, 0.11);
   });
 }
-
-// trail helpers: breadcrumb list of kingpin positions, oldest first
+const approach = (cur, tgt, r) => cur + Math.sign(tgt - cur) * Math.min(Math.abs(tgt - cur), r);
+const angTo = (a, b, r) => { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + Math.sign(d) * Math.min(Math.abs(d), r); };
+const angEq = (a, b) => Math.abs(((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) < 0.005;
+const YAW = { south: 0, north: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };     // stacker heading (front)
+// driving route: work lane z 15.5; tendido access via the truck lane z 26 (the stacker holds the yard while there)
+function route(tx, tz) {
+  const pts = [], mid = (tz > 20 || STK.z > 20) ? 26 : STK_Z;
+  if (Math.abs(STK.z - mid) > 0.05) pts.push([STK.x, mid]);
+  if (Math.abs(STK.x - tx) > 0.05) pts.push([tx, mid]);
+  if (Math.abs(mid - tz) > 0.05) pts.push([tx, tz]);
+  return pts;
+}
+// actions: {goto:[x,z,yaw]}, {waitTruck}, {pick:spec}, {drop:spec}, {done}
+// spec: { x, z, yaw (spreader), bottom (container bottom y), take() → container, put(c) }
+function runStacker(dt) {
+  const sf = Math.min(2, Math.max(0.6, FLOW.k / 30)), sp = STK.sp.position;
+  const spTo = (x, y, z, yaw) => { yaw = nearMod(yaw); const r = 3.0 * sf * dt; sp.x = approach(sp.x, x, r); sp.y = approach(sp.y, y, r * 0.8); sp.z = approach(sp.z, z, r); STK.sp.rotation.y = angTo(STK.sp.rotation.y, yaw, 1.1 * sf * dt); return Math.abs(sp.x - x) + Math.abs(sp.y - y) + Math.abs(sp.z - z) < 0.02 && angEq(STK.sp.rotation.y, yaw); };
+  if (!STK.cur) { STK.cur = STK.acts.shift() || null; if (STK.cur) STK.cur.step = 0; }
+  const A = STK.cur;
+  if (!A) { const r = restPose(); spTo(r.x, r.y, r.z, r.yaw); stackerPose(); return; }
+  if (A.goto) {
+    if (!A.pts) A.pts = route(A.goto[0], A.goto[1]);
+    const r = restPose(); sp.set(r.x, r.y, r.z); STK.sp.rotation.y = nearMod(r.yaw);
+    const p = A.pts[0];
+    if (p) {
+      const dx = p[0] - STK.x, dz = p[1] - STK.z, want = Math.atan2(-dx, -dz);
+      const rev = Math.abs(((want - STK.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) > Math.PI / 2;   // drive backwards rather than spin 180°
+      const face = rev ? want + Math.PI : want;
+      if (!angEq(STK.yaw, face)) STK.yaw = angTo(STK.yaw, face, 0.9 * sf * dt);
+      else { const v = 4.2 * sf * dt, ox = STK.x, oz = STK.z; STK.x = approach(STK.x, p[0], v); STK.z = approach(STK.z, p[1], v); const d = Math.hypot(STK.x - ox, STK.z - oz); (STK.g.userData.wheels || []).forEach(([w, rr]) => (w.rotation.x -= (rev ? -d : d) / rr)); if (Math.abs(STK.x - p[0]) + Math.abs(STK.z - p[1]) < 0.01) A.pts.shift(); }
+    } else if (!angEq(STK.yaw, A.goto[2])) STK.yaw = angTo(STK.yaw, A.goto[2], 0.9 * sf * dt);
+    else STK.cur = null;
+  } else if (A.waitTruck) { if (A.waitTruck.state === 'atStop') STK.cur = null; const r = restPose(); spTo(r.x, r.y, r.z, r.yaw); }
+  else if (A.pick || A.drop) {
+    const s = A.pick || A.drop, top = s.bottom + CH + 0.3, H = Math.max(9, TIERS * CH + 2.4);
+    const r = restPose();
+    if (A.step === 0 && spTo(s.x, H, s.z, s.yaw)) A.step = 1;
+    else if (A.step === 1 && spTo(s.x, A.pick ? top : top + 0.02, s.z, s.yaw)) {
+      if (A.pick) { const c = s.take(); STK.sp.attach(c); STK.carry = c; }
+      else { const c = STK.carry; STK.carry = null; s.put(c); }
+      A.step = 2; A.t = 0.5;
+    } else if (A.step === 2 && (A.t -= dt * sf) <= 0) A.step = 3;
+    else if (A.step === 3 && spTo(s.x, H, s.z, s.yaw)) A.step = 4;
+    else if (A.step === 4 && spTo(r.x, r.y, r.z, r.yaw)) STK.cur = null;
+  } else if (A.done) { A.done(); STK.cur = null; }
+  stackerPose();
+}
+const busy = () => STK.cur || STK.acts.length;
+// specs
+const specTruck = T => ({ get x() { return T.kp.x - CONT_C; }, z: LANE_Z, yaw: 0, bottom: 1.36,
+  take: () => { const c = T.trailer.userData.cont; T.trailer.userData.cont = null; return c; },
+  put: c => { T.trailer.attach(c); c.position.set(0, 1.36, CONT_C); c.rotation.set(0, 0, 0); T.trailer.userData.cont = c; } });
+const specBlockTake = (b, col) => ({ x: col.x, z: col.z, yaw: 0, bottom: (col.s.length - 1) * CH, take: () => col.s.pop() });
+const specBlockPut = (b, col) => ({ x: col.x, z: col.z, yaw: 0, bottom: col.s.length * CH, put: c => blockAdd(b, col, c) });
+const specRowTake = i => ({ x: SLOT_X(i), z: ROW_Z, yaw: Math.PI / 2, bottom: 0, take: () => { const c = FLOW.row[i].c; FLOW.row[i] = null; return c; } });
+const specRowPut = i => ({ x: SLOT_X(i), z: ROW_Z, yaw: Math.PI / 2, bottom: 0, put: c => { trucksG.attach(c); c.position.set(SLOT_X(i), 0, ROW_Z); c.rotation.set(0, 0, 0); FLOW.row[i] = { c, fill: 0 }; } });
+const rowStand = i => { const e = rowEnds(), west = !e || i <= e[0]; return west ? [SLOT_X(i) - 7.4, ROW_Z, YAW.east] : [SLOT_X(i) + 7.4, ROW_Z, YAW.west]; };
+function rowWork() {
+  const e = rowEnds();
+  if (e && [e[0], e[1]].some(i => FLOW.row[i].fill >= 1) && putPos(BLK.full)) return true;
+  return (!e || e[0] > 0 || e[1] < 14) && !!takePos(BLK.vac);
+}
+function releaseLock(who) { if (FLOW.lock === who) FLOW.lock = null; }
+// scheduler: runs when the stacker is free and nobody holds the yard
+function schedule() {
+  if (busy() || FLOW.lock) return;
+  const head = FLOW.queue[0];
+  if (head && head.state === 'gate' && head.timer <= 0 && !(FLOW.lastTruck && rowWork())) {
+    FLOW.lastTruck = true;
+    if (head.kind === 'entrega' && putPos(BLK.vac)) {
+      const col = putPos(BLK.vac); head.state = 'toStop'; head.stopX = col.x + CONT_C; FLOW.lock = head; FLOW.queue.shift(); startLeg(head, legToStop(head.stopX));
+      STK.job = `descarga camión ${head.name} → bloque vacíos`;
+      STK.acts.push({ goto: [col.x, STK_Z, YAW.north] }, { waitTruck: head }, { pick: specTruck(head) }, { done: () => { head.state = 'ready'; } }, { goto: [col.x, STK_Z, YAW.south] }, { drop: specBlockPut(BLK.vac, col) }, { done: () => (STK.job = null) });
+      return;
+    }
+    if (head.kind === 'retiro' && takePos(BLK.full)) {
+      const col = takePos(BLK.full); head.state = 'toStop'; head.stopX = col.x + CONT_C; FLOW.lock = head; FLOW.queue.shift(); startLeg(head, legToStop(head.stopX));
+      STK.job = `carga camión ${head.name} desde bloque llenos`;
+      STK.acts.push({ goto: [col.x, STK_Z, YAW.south] }, { pick: specBlockTake(BLK.full, col) }, { goto: [col.x, STK_Z, YAW.north] }, { waitTruck: head }, { drop: specTruck(head) }, { done: () => { head.state = 'ready'; STK.job = null; } });
+      return;
+    }
+  }
+  FLOW.lastTruck = false;
+  const e = rowEnds(), fullEnd = e && [e[0], e[1]].find(i => FLOW.row[i].fill >= 1);
+  const free = !e ? 7 : e[0] > 0 ? e[0] - 1 : e[1] < 14 ? e[1] + 1 : -1, canLay = free >= 0 && !!takePos(BLK.vac);
+  if (fullEnd != null && putPos(BLK.full) && !(FLOW.lastLift && canLay)) {
+    FLOW.lastLift = true;
+    const col = putPos(BLK.full), [sx, sz, sy] = rowStand(fullEnd); FLOW.lock = STK; FLOW.row[fullEnd].moving = true;
+    STK.job = `levanta lleno S${fullEnd + 1} → bloque llenos`;
+    STK.acts.push({ goto: [sx, sz, sy] }, { pick: specRowTake(fullEnd) }, { goto: [col.x, STK_Z, YAW.south] }, { drop: specBlockPut(BLK.full, col) }, { done: () => { releaseLock(STK); STK.job = null; } });
+    return;
+  }
+  if (canLay) {
+    FLOW.lastLift = false;
+    const col = takePos(BLK.vac); FLOW.lock = STK; const [sx, sz, sy] = rowStand(free);
+    STK.job = `tiende vacío en S${free + 1}`;
+    STK.acts.push({ goto: [col.x, STK_Z, YAW.south] }, { pick: specBlockTake(BLK.vac, col) }, { goto: [sx, sz, sy] }, { drop: specRowPut(free) }, { goto: [sx, 26, sy] }, { done: () => { releaseLock(STK); STK.job = null; } });
+  }
+}
+// forklifts stuff the tendido from the warehouse doors (they work under the alero; trucks never go there)
+DOORS.forEach(dx => { const f = forklift(FLOW.g, dx, R.bodega.z0 + 2.5, 0, '#e8771e', true); f.userData.load.visible = false; FLOW.lifts.push(f); });
+function liftTick(now, sdt) {
+  FLOW.lifts.forEach((f, i) => {
+    const dx = DOORS[i];
+    let best = -1, bd = 1e9; FLOW.row.forEach((r, k) => { if (r && r.fill < 1 && !r.moving) { const d = Math.abs(SLOT_X(k) - dx); if (d < bd) { bd = d; best = k; } } });
+    const A = new THREE.Vector3(dx, 0, R.bodega.z0 + 2.2);
+    if (best < 0 || bd > 16) { f.position.lerp(A, 0.05); f.userData.load.visible = false; return; }
+    const B = new THREE.Vector3(SLOT_X(best), 0, ROW_Z + 6.1 + 2.5), dir = B.clone().sub(A);
+    const ph = (now / 1000 * 0.16 + i * 0.29) % 1, toward = ph < 0.5, e = toward ? ph * 2 : (1 - ph) * 2, ee = e * e * (3 - 2 * e);
+    f.position.copy(A).addScaledVector(dir, ee); f.rotation.y = Math.atan2(-dir.x, -dir.z); f.userData.load.visible = toward;
+    FLOW.row[best].fill = Math.min(1, FLOW.row[best].fill + sdt / (FLOW.fillMin * 60));
+  });
+}
+// trucks
 const pushHist = (h, p) => { if (!h.length || h[h.length - 1].distanceToSquared(p) > 0.09) { h.push(p.clone()); if (h.length > 260) h.shift(); } };
-function trailBack(h, from, d) {
-  let prev = from, rem = d;
-  for (let i = h.length - 1; i >= 0; i--) { const seg = prev.distanceTo(h[i]); if (seg >= rem && seg > 1e-6) return prev.clone().lerp(h[i], rem / seg); rem -= seg; prev = h[i]; }
-  return prev.clone();
-}
+function trailBack(h, from, d) { let prev = from, rem = d; for (let i = h.length - 1; i >= 0; i--) { const seg = prev.distanceTo(h[i]); if (seg >= rem && seg > 1e-6) return prev.clone().lerp(h[i], rem / seg); rem -= seg; prev = h[i]; } return prev.clone(); }
 const seedHist = (kp, dir, len = 16) => { const h = []; for (let d = len; d > 0.2; d -= 0.4) h.push(kp.clone().addScaledVector(dir, d)); return h; };
-function placeRig(T) {
-  T.tractor.position.copy(T.kp); T.tractor.rotation.y = Math.atan2(-T.fwd.x, -T.fwd.z);
-  T.trailer.position.copy(T.kp); T.trailer.rotation.y = Math.atan2(T.rear.x, T.rear.z);
-}
+function placeRig(T) { T.tractor.position.copy(T.kp); T.tractor.rotation.y = Math.atan2(-T.fwd.x, -T.fwd.z); T.trailer.position.copy(T.kp); T.trailer.rotation.y = Math.atan2(T.rear.x, T.rear.z); }
 function spin(T, d) { [T.tractor, T.trailer].forEach(o => (o.userData.wheels || []).forEach(([p, r]) => (p.rotation.x -= d / r))); }
 function newTruck(kind) {
-  const id = ++FLOW.seq, col = ROW_COLS[Math.floor(fRnd() * ROW_COLS.length)];
-  const T = { id, name: 'C' + String(id).padStart(2, '0'), kind, state: 'arriving', s: 0, kp: V3(0, 0), fwd: V3(0, -1), rear: V3(0, 1), hist: [], timer: 0, slot: -1, tArr: FLOW.simT };
+  const id = ++FLOW.seq, col = rCol();
+  const T = { id, name: 'C' + String(id).padStart(2, '0'), kind, state: 'arriving', s: 0, kp: V3(0, 0), fwd: V3(0, -1), rear: V3(0, 1), hist: [], timer: 0, tArr: FLOW.simT };
   T.tractor = tractor(CABS[Math.floor(fRnd() * CABS.length)]); T.trailer = trailer(kind === 'entrega' ? 'container' : 'chassis', col, col);
-  FLOW.g.add(T.tractor, T.trailer);
-  T.tag = label(T.tractor, '', 'lbl truckl', 0, 5.3, -2.5);
-  FLOW.trucks.push(T);
+  FLOW.g.add(T.tractor, T.trailer); T.tag = label(T.tractor, '', 'lbl truckl', 0, 5.3, -2.5); FLOW.trucks.push(T);
   return T;
 }
 function startLeg(T, leg) { T.leg = leg; T.s = 0; if (!T.hist.length) T.hist = seedHist(T.kp, T.rear); }
 function drive(T, dt, target, v) {
   const left = target - T.s; if (left <= 0.001) return true;
-  const ds = Math.min(left, v * dt * Math.min(1, 0.25 + left / 8));
-  T.s += ds;
-  const u = Math.min(1, T.s / T.leg.len), kp = T.leg.c.getPointAt(u);
-  const moved = kp.distanceTo(T.kp); T.kp.copy(kp);
+  T.s += Math.min(left, v * dt * Math.min(1, 0.25 + left / 8));
+  const u = Math.min(1, T.s / T.leg.len), kp = T.leg.c.getPointAt(u), moved = kp.distanceTo(T.kp); T.kp.copy(kp);
   pushHist(T.hist, kp); T.fwd.copy(T.leg.c.getTangentAt(u));
   const rp = trailBack(T.hist, kp, 10.5); if (rp.distanceTo(kp) > 0.5) T.rear.copy(rp.sub(kp).normalize());
   spin(T, moved); placeRig(T);
   return T.s >= target - 0.001;
 }
-function pickSlot(kind) {
-  const busy = new Set(FLOW.trucks.map(t => t.slot).filter(s => s >= 0));
-  const ok = FLOW.row.map((c, i) => (busy.has(i) ? -1 : (kind === 'entrega' ? !c : !!c) ? i : -1)).filter(i => i >= 0);
-  return ok.length ? ok[Math.floor(fRnd() * ok.length)] : -1;
-}
 function stepTruck(T, dt, sdt) {
-  const sf = Math.min(2, Math.max(0.6, FLOW.k / 30)), vF = 7.5 * sf;
+  const vF = 7.5 * Math.min(2, Math.max(0.6, FLOW.k / 30));
   switch (T.state) {
-    case 'arriving': {
-      const qi = FLOW.queue.indexOf(T), target = Math.max(T.s, T.leg.len - qi * 21);
-      if (drive(T, dt, target, vF) && qi === 0 && T.s >= T.leg.len - 0.01) { T.state = 'gate'; T.timer = 120 + fRnd() * 120; }
-      break;
-    }
-    case 'gate':
-      T.timer -= sdt;
-      if (T.timer <= 0 && !FLOW.lock && !STK.job) {
-        const s = pickSlot(T.kind);
-        if (s >= 0) { T.slot = s; FLOW.lock = T; FLOW.queue.shift(); T.state = 'toStack'; startLeg(T, legToSlot(s)); STK.job = { truck: T, slot: s, kind: T.kind }; STK.phase = 'idle'; }
-      }
-      break;
-    case 'toStack': if (drive(T, dt, T.leg.len, vF)) T.state = 'atStack'; break;
-    case 'atStack': break;                               // the stacker works; it sets 'ready' when done
+    case 'arriving': { const qi = FLOW.queue.indexOf(T); if (drive(T, dt, Math.max(T.s, T.leg.len - qi * 21), vF) && qi === 0 && T.s >= T.leg.len - 0.01) { T.state = 'gate'; T.timer = 120 + fRnd() * 120; } break; }
+    case 'gate': T.timer -= sdt; break;
+    case 'toStop': if (drive(T, dt, T.leg.len, vF)) T.state = 'atStop'; break;
     case 'ready': T.state = 'leaving'; startLeg(T, legExit(T.kp.x)); break;
     case 'leaving':
-      if (FLOW.lock === T && T.kp.x > 101.5) FLOW.lock = null;
-      if (drive(T, dt, T.leg.len, vF)) {
-        if (FLOW.lock === T) FLOW.lock = null;
-        FLOW.served++; FLOW.stay += FLOW.simT - T.tArr;
-        T.tractor.remove(T.tag); T.tag.element.remove(); FLOW.g.remove(T.tractor, T.trailer);
-        FLOW.trucks.splice(FLOW.trucks.indexOf(T), 1);
-      }
+      if (T.kp.x > 95) releaseLock(T);
+      if (drive(T, dt, T.leg.len, vF)) { releaseLock(T); FLOW.served++; FLOW.stay += FLOW.simT - T.tArr; T.tractor.remove(T.tag); T.tag.element.remove(); FLOW.g.remove(T.tractor, T.trailer); FLOW.trucks.splice(FLOW.trucks.indexOf(T), 1); }
       break;
   }
 }
 const STATE_TXT = T => {
-  const what = T.kind === 'entrega' ? 'Entrega contenedor' : 'Retira contenedor';
-  return ({
-    arriving: () => FLOW.queue.indexOf(T) > 0 ? `En cola (${FLOW.queue.indexOf(T)}) · ${what.toLowerCase()}` : `Llegando · ${what.toLowerCase()}`,
-    gate: () => `Control en gate · ${what.toLowerCase()}`, toStack: () => `${what} · hacia S${T.slot + 1}`,
-    atStack: () => T.kind === 'entrega' ? `Descargando con grúa · S${T.slot + 1}` : `Cargando con grúa · S${T.slot + 1}`,
-    ready: () => 'Listo', leaving: () => T.kind === 'entrega' ? 'Sale vacío' : 'Sale con contenedor',
-  })[T.state]();
+  const what = T.kind === 'entrega' ? 'trae vacío' : 'retira lleno', qi = FLOW.queue.indexOf(T);
+  return { arriving: qi > 0 ? `En cola (${qi}) · ${what}` : `Llegando · ${what}`, gate: T.timer > 0 ? `Control en gate · ${what}` : `Espera grúa · ${what}`, toStop: `Hacia la grúa · ${what}`,
+    atStop: T.kind === 'entrega' ? 'Grúa descargando' : 'Grúa cargando', ready: 'Listo', leaving: T.kind === 'entrega' ? 'Sale vacío' : 'Sale con contenedor lleno' }[T.state] || '';
 };
 function flowTick(now) {
   const dt = Math.min(0.1, (now - (FLOW.last || now)) / 1000); FLOW.last = now;
@@ -2227,43 +2305,39 @@ function flowTick(now) {
   const sdt = dt * FLOW.k; FLOW.simT += sdt;
   if (FLOW.simT >= FLOW.nextArr) {
     if (FLOW.queue.length < 6) {
-      const full = FLOW.row.filter(Boolean).length, kind = full <= 6 ? 'entrega' : full >= 14 ? 'retiro' : fRnd() < 0.5 ? 'entrega' : 'retiro';
+      const kind = blkCount(BLK.full) === 0 ? 'entrega' : !putPos(BLK.vac) ? 'retiro' : fRnd() < 0.5 ? 'entrega' : 'retiro';
       const T = newTruck(kind); T.kp.copy(LEG_IN.c.getPointAt(0)); T.fwd.copy(LEG_IN.c.getTangentAt(0)); T.rear.copy(T.fwd).negate();
       startLeg(T, LEG_IN); placeRig(T); FLOW.queue.push(T);
     }
     FLOW.nextArr = FLOW.simT + (3600 / FLOW.perHour) * (0.6 + fRnd() * 0.8);
   }
   [...FLOW.trucks].forEach(T => stepTruck(T, dt, sdt));
-  stackerTick(dt);
-  liftTick(now);
-  const open = FLOW.lock && FLOW.lock.state === 'toStack' && FLOW.lock.kp.x < 24;
+  schedule(); runStacker(dt); liftTick(now, sdt);
+  const open = FLOW.lock && FLOW.lock.state === 'toStop' && FLOW.lock.kp.x < 24;
   gateArm.rotation.x += ((open ? -1.35 : 0) - gateArm.rotation.x) * Math.min(1, dt * 3);
   if (now - FLOW.uiT > 400) {
     FLOW.uiT = now;
     FLOW.trucks.forEach(T => { const t = `${T.name} · ${STATE_TXT(T)}`; if (T.tag.element.textContent !== t) T.tag.element.textContent = t; T.tag.element.dataset.st = T.state; });
-    STK.tag.element.textContent = STK_TXT(); STK.tag.element.dataset.st = STK.job ? 'atStack' : '';
+    STK.tag.element.textContent = 'Grúa · ' + (STK.job || 'disponible'); STK.tag.element.dataset.st = STK.job ? 'atStop' : '';
     renderFlowUI();
   }
 }
 function renderFlowUI() {
-  const hh = Math.floor(FLOW.simT / 3600) % 24, mm = Math.floor(FLOW.simT / 60) % 60, full = FLOW.row.filter(Boolean).length;
+  const hh = Math.floor(FLOW.simT / 3600) % 24, mm = Math.floor(FLOW.simT / 60) % 60, inRow = FLOW.row.filter(Boolean).length;
   $('#fl-stats').innerHTML = `<div class="fstat"><b>${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}</b><small>hora simulada</small></div>
-    <div class="fstat"><b>${Math.max(0, FLOW.queue.length - (FLOW.queue[0]?.state === 'gate' ? 1 : 0))}</b><small>en cola</small></div>
-    <div class="fstat"><b>${full}/15</b><small>contenedores</small></div>
+    <div class="fstat"><b>${FLOW.queue.length}</b><small>en cola</small></div>
+    <div class="fstat"><b>${inRow}/15</b><small>tendido</small></div>
     <div class="fstat"><b>${FLOW.served}</b><small>atendidos</small></div>
     <div class="fstat"><b>${FLOW.served ? Math.round(FLOW.stay / FLOW.served / 60) : '—'}</b><small>min en planta</small></div>`;
-  const work = STK.job ? STK.job.slot : -1;
-  $('#fl-docks').innerHTML = FLOW.row.map((c, i) => `<span class="sl ${i === work ? 'work' : c ? 'full' : ''}" title="S${i + 1} · ${i === work ? 'en maniobra' : c ? 'con contenedor' : 'vacío'}"></span>`).join('');
-  $('#fl-stk').textContent = STK_TXT();
+  $('#fl-docks').innerHTML = FLOW.row.map((r, i) => `<span class="sl ${!r ? '' : r.fill >= 1 ? 'full' : 'filling'}" title="S${i + 1} · ${!r ? 'vacío' : r.fill >= 1 ? 'lleno, listo para levantar' : 'llenando ' + Math.round(r.fill * 100) + ' %'}">${r && r.fill < 1 ? `<i style="height:${Math.round(r.fill * 100)}%"></i>` : ''}</span>`).join('');
+  $('#fl-stk').innerHTML = `Bloque vacíos ${blkCount(BLK.vac)}/${blkCap(BLK.vac)} · llenos ${blkCount(BLK.full)}/${blkCap(BLK.full)}<br>Grúa · ${STK.job || 'disponible'}`;
 }
 $('#fl-play').addEventListener('click', () => { FLOW.on = !FLOW.on; FLOW.last = 0; $('#fl-play').textContent = FLOW.on ? 'Pausar' : 'Reanudar'; $('#fl-play').setAttribute('aria-pressed', String(!FLOW.on)); });
 $('#fl-k').addEventListener('change', e => { FLOW.k = +e.target.value; });
 $('#fl-rate').addEventListener('change', e => { FLOW.perHour = +e.target.value; FLOW.nextArr = Math.min(FLOW.nextArr, FLOW.simT + 3600 / FLOW.perHour); });
-$('#fl-follow').addEventListener('click', () => {
-  const T = FLOW.lock || FLOW.trucks[0], p = T ? L2W(T.kp.x, 0, T.kp.z) : L2W(STK.x, 0, STK_Z);
-  fly(p.clone().add(new THREE.Vector3(-14, 20, -24)), p.clone().setY(1.5));
-});
-renderFlowUI();
+$('#fl-fill').addEventListener('change', e => { FLOW.fillMin = +e.target.value; });
+$('#fl-follow').addEventListener('click', () => { const p = L2W(STK.x, 0, STK.z); fly(p.clone().add(new THREE.Vector3(-16, 18, -22)), p.clone().setY(3)); });
+stackerPose(); renderFlowUI();
 
 window.bodega3d = { FLOW, camera, controls, setView, fly, L2W, selectZone, selectLoc, snapshot, buildReport };
 applyToggles();

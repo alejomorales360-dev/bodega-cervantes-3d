@@ -11,22 +11,24 @@ Es una sola página web (`index.html`), sin instalación ni compilación. Usa [t
 
 ## Flujo de camiones
 
-Simulación animada en el recuadro "Flujo de camiones", arriba a la derecha del modelo:
+Simulación animada en el recuadro "Flujo de camiones", arriba a la derecha del modelo. Hay **una sola grúa stacker**.
 
-1. Los camiones porta-contenedor llegan por Cervantes y hacen cola en la calle.
-2. Pasan el control del gate, donde se levanta la barrera.
-3. Circulan por la pista **detrás de la fila de contenedores**, por el lado de Pedro Montt. Nunca pasan bajo el alero.
-4. La **grúa stacker** se posiciona frente al contenedor y trabaja según el tipo de camión:
-   - **Entrega:** toma el contenedor del camión y lo deja en un espacio libre de la fila.
-   - **Retiro:** toma un contenedor de la fila y lo sube al camión.
-5. Salen por el portón Juan Macaya.
+- **Camiones:** llegan por Cervantes, hacen cola y pasan el gate. Circulan por la pista **detrás del tendido**, por el lado de Pedro Montt, y salen por Juan Macaya. **Nunca pasan bajo el alero.**
+- **Bloques:** junto a la muralla de Pedro Montt hay dos bloques, de hasta 4 contenedores de alto. Uno guarda los **vacíos** y el otro los **llenos**.
+- **Tendido:** es la fila que se llena desde la bodega. La stacker solo lo trabaja por sus **extremos**.
+- **Trabajos de la stacker:**
+  1. Un camión trae un contenedor vacío: lo descarga y lo deja en el bloque de vacíos.
+  2. Un contenedor de un extremo del tendido está lleno: lo levanta y lo lleva al bloque de llenos.
+  3. Queda espacio en un extremo del tendido: tiende un vacío del bloque.
+  4. Llega un camión de retiro: lo carga con un lleno del bloque.
 
-Las grúas horquilla van y vienen entre los portones de la bodega y los contenedores, llenándolos. Solo un camión maniobra en el patio a la vez.
-
-- **Indicadores:**
-  - hora simulada, cola, contenedores en patio (de 15), atendidos y minutos en planta;
-  - una franja con los 15 espacios (lleno, vacío o en maniobra) y el estado de la grúa.
-- **Ajustes:** velocidad y camiones por hora.
+  Alterna entre camiones y tendido, y dentro del tendido entre levantar y tender.
+- **Grúas horquilla:** van entre los portones y el tendido, llenando los contenedores.
+- **Panel:**
+  - Indicadores: hora simulada, cola, contenedores en el tendido, atendidos y minutos en planta.
+  - Franja del tendido: azul mientras se llena y verde cuando está lleno.
+  - Ocupación de los bloques y trabajo actual de la grúa.
+  - Ajustes: velocidad, camiones por hora y tiempo de llenado de un contenedor.
 - **Datos:** los tiempos son supuestos e ilustrativos.
 
 ## Stock por ubicación
