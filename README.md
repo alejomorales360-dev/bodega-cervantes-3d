@@ -11,20 +11,22 @@ Es una sola página web (`index.html`), sin instalación ni compilación. Usa [t
 
 ## Flujo de camiones
 
-Simulación animada en el recuadro "Flujo de camiones", arriba a la derecha del modelo. Sigue estos pasos:
+Simulación animada en el recuadro "Flujo de camiones", arriba a la derecha del modelo:
 
-1. Los camiones llegan por Cervantes y hacen cola en la calle.
+1. Los camiones porta-contenedor llegan por Cervantes y hacen cola en la calle.
 2. Pasan el control del gate, donde se levanta la barrera.
-3. Van al portón libre y retroceden hasta el andén.
-4. Se cargan o descargan con una grúa horquilla.
+3. Circulan por la pista **detrás de la fila de contenedores**, por el lado de Pedro Montt. Nunca pasan bajo el alero.
+4. La **grúa stacker** se posiciona frente al contenedor y trabaja según el tipo de camión:
+   - **Entrega:** toma el contenedor del camión y lo deja en un espacio libre de la fila.
+   - **Retiro:** toma un contenedor de la fila y lo sube al camión.
 5. Salen por el portón Juan Macaya.
 
-Solo un camión maniobra en el patio a la vez.
+Las grúas horquilla van y vienen entre los portones de la bodega y los contenedores, llenándolos. Solo un camión maniobra en el patio a la vez.
 
-- **Indicadores:** hora simulada, camiones en cola, andenes ocupados, atendidos y minutos promedio en planta.
-- **Ajustes:** velocidad (x10 a x120), camiones por hora y tiempo de carga.
-- **Tipos de camión:** con cortinas, porta-contenedor y rampla plana con madera.
-- **Pausar y Ver:** "Pausar" detiene la simulación; "Ver" lleva la cámara al camión en movimiento.
+- **Indicadores:**
+  - hora simulada, cola, contenedores en patio (de 15), atendidos y minutos en planta;
+  - una franja con los 15 espacios (lleno, vacío o en maniobra) y el estado de la grúa.
+- **Ajustes:** velocidad y camiones por hora.
 - **Datos:** los tiempos son supuestos e ilustrativos.
 
 ## Stock por ubicación
